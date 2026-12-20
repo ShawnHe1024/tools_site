@@ -1,0 +1,398 @@
+import { processImage, joinImages, imagesToPdf } from './images.js';
+
+if (location.origin === 'http://tools.hexiangup.com') location.replace(location.href.replace(/^http:/, 'https:'));
+
+const $ = id => document.getElementById(id);
+const photo = 'jpg,jpeg,png,webp,avif';
+const tools = {
+  'word-pdf': {
+    types: 'docx', limit: 30, action: '生成预览',
+    intro: '在浏览器中排版 Word 文档，预览后另存为 PDF。',
+    hint: '在打印窗口选择「另存为 PDF」。复杂表格、字体和分页可能与 Word 有差异，请先核对预览。'
+  },
+  'pdf-word': {
+    types: 'pdf', limit: 100, action: '生成 Word',
+    intro: '将 PDF 转为 DOCX，选择提取文字或按页保留版面。'
+  },
+  image: {
+    types: photo, limit: 50, action: '压缩图片',
+    intro: '调整画质和长边尺寸，导出更小的静态图片。',
+    hint: '按原比例缩小，不放大。PNG 无损输出时，缩小尺寸通常更有效。'
+  },
+  video: {
+    types: 'mp4,m4v,mov,webm,mkv', limit: 500, action: '压缩视频',
+    intro: '按原比例缩小画面，导出 H.264 视频和 AAC 音频的 MP4 文件。',
+    hint: '请使用支持相应编解码器的新版 Chrome 或 Edge。结果暂存在内存，建议先用短片。字幕等附加轨道可能丢失。'
+  },
+  pdf: {
+    types: 'pdf', limit: 100, action: '压缩 PDF',
+    intro: '降低 PDF 中的图像分辨率和质量。重新保存会使数字签名失效。'
+  },
+  clean: {
+    types: photo, limit: 50, action: '清除元信息',
+    intro: '重新编码照片，去掉原有的 GPS 位置、拍摄时间、相机型号和作者等信息。',
+    hint: '按照片的显示方向保存。默认 PNG 避免二次有损压缩，体积可能增大。画面中的文字、水印和人脸仍会保留，分享前也请检查文件名。'
+  },
+  join: {
+    types: photo, limit: 100, multi: true, action: '拼接图片',
+    intro: '按列表顺序纵向拼长图，或横向并排。可调整顺序和留白。',
+    hint: '至少选择两张图。按最宽或最高的图片等比缩放，间距和透明区域填充白色。'
+  },
+  crop: {
+    types: photo, limit: 50, action: '裁剪图片',
+    intro: '在原图上拖出选区，也可以直接输入裁剪位置和尺寸。',
+    hint: '位置从左上角算起，单位为原图像素。支持鼠标和触屏拖选。'
+  },
+  'images-pdf': {
+    types: photo, limit: 100, multi: true, action: '生成 PDF',
+    intro: '将一张或多张图片合并到一个 PDF，每张图片独占一页。',
+    hint: '使用上下箭头调整页序。按原比例居中，透明区域填白，图片以高质量 JPEG 嵌入。'
+  }
+};
+
+let active, tool, job;
+const items = [];
+const controls = ['x', 'y', 'w', 'h'].map($);
+const drop = $('drop');
+const input = $('input');
+const bar = document.querySelector('progress');
+const links = document.querySelectorAll('nav a');
+
+function size(n) {
+  if (n < 1024) return n + ' B';
+  return n < 1048576 ? (n / 1024).toFixed(1) + ' KiB' : (n / 1048576).toFixed(2) + ' MiB';
+}
+
+function message(text, error = false) {
+  $('status').textContent = text;
+  $('status').classList.toggle('error', error);
+}
+
+function clearResult() {
+  if ($('download').href) URL.revokeObjectURL($('download').href);
+  $('download').removeAttribute('href');
+  $('preview').replaceChildren();
+  $('print').onclick = null;
+  $('result').hidden = true;
+  message('');
+}
+
+function updateSettings() {
+  const png = $('format').value === 'image/png';
+  for (const row of $('options').querySelectorAll('label')) {
+    row.hidden = !row.dataset.for.split(' ').includes(active) ||
+      (row.id === 'qualityRow' && tool.types === photo && png);
+  }
+  $('level').value = $('quality').value + '%';
+  let hint = tool.hint;
+  if (active === 'pdf-word') hint = $('wordMode').value === 'text'
+    ? '按行提取文字，表格、插图和分栏不会还原。无文字层的页面以图片保留，不做 OCR。'
+    : '每页作为一张图片放入 Word，保留视觉版式，文字不可直接编辑。';
+  if (active === 'pdf') hint = $('pdfMode').value === 'keep'
+    ? '只重编码支持的内嵌图片，保留文字。纯文字或已经压缩过的文件可能不会变小。'
+    : '每页转为 JPEG 后重建 PDF。文字不可搜索，链接、表单与批注等交互功能将丢失。';
+  $('hint').textContent = hint;
+}
+
+function setBusy(busy) {
+  drop.disabled = $('options').disabled = busy;
+  $('run').disabled = busy || items.length < (active === 'join' ? 2 : 1);
+  $('clear').disabled = busy;
+  $('list').inert = $('cropper').inert = busy;
+  $('cancel').hidden = bar.hidden = !busy;
+  bar.removeAttribute('value');
+}
+
+function showFiles() {
+  clearResult();
+  $('list').replaceChildren();
+  $('clear').hidden = !items.length;
+  drop.classList.toggle('compact', !!items.length);
+  drop.querySelector('span').textContent = !items.length ? '点击选择' : tool.multi ? '继续添加' : '更换文件';
+  items.forEach(({ file, url, width, height }, i) => {
+    const li = document.createElement('li');
+    if (url && active !== 'crop') {
+      const image = new Image();
+      image.alt = '';
+      image.src = url;
+      li.append(image);
+    }
+    const name = document.createElement('span');
+    name.textContent = (tool.multi ? (i + 1) + '. ' : '') + file.name;
+    name.title = file.name;
+    const info = document.createElement('small');
+    info.textContent = (width ? width + ' × ' + height + ' · ' : '') + size(file.size);
+    name.append(info);
+    li.append(name);
+    if (tool.multi) {
+      for (const [text, label, delta] of [['↑', '上移', -1], ['↓', '下移', 1], ['×', '移除', 0]]) {
+        const button = document.createElement('button');
+        button.textContent = text;
+        button.title = label;
+        button.setAttribute('aria-label', label + ' ' + file.name);
+        button.disabled = !items[i + delta];
+        button.onclick = () => {
+          const [item] = items.splice(i, 1);
+          if (delta) items.splice(i + delta, 0, item);
+          showFiles();
+        };
+        li.append(button);
+      }
+    }
+    $('list').append(li);
+  });
+  $('cropper').hidden = active !== 'crop' || !items.length;
+  if (!$('cropper').hidden) {
+    $('source').src = items[0].url;
+    fullCrop();
+  }
+  setBusy(false);
+}
+
+function clearFiles() {
+  job?.abort();
+  job = null;
+  $('source').removeAttribute('src');
+  if (items[0]?.url?.startsWith('blob:')) URL.revokeObjectURL(items[0].url);
+  items.length = 0;
+  showFiles();
+}
+
+function selectTool() {
+  const key = location.hash.slice(1);
+  const next = Object.hasOwn(tools, key) ? key : 'word-pdf';
+  if (next === active) return;
+  active = next;
+  tool = tools[active];
+  for (const link of links) {
+    const selected = link.hash === '#' + active;
+    link.setAttribute('aria-current', selected ? 'page' : 'false');
+    if (selected) $('heading').textContent = link.textContent;
+  }
+  document.title = $('heading').textContent + ' · 文件处理';
+  $('intro').textContent = tool.intro;
+  $('run').textContent = tool.action;
+  input.multiple = !!tool.multi;
+  input.accept = tool.types.split(',').map(t => '.' + t).join(',');
+  const formats = tool.types === photo ? '静态 JPG、PNG、WebP、AVIF' : tool.types.toUpperCase().replaceAll(',', '、');
+  drop.querySelector('small').textContent = formats + (tool.multi ? ' · 可多选，共' : ' · 单个') + ' ≤ ' + tool.limit + ' MiB';
+  $('format').value = active === 'image' ? 'image/webp' : 'image/png';
+  $('quality').value = active === 'pdf' ? 70 : 80;
+  updateSettings();
+  clearFiles();
+}
+
+async function addFiles(files) {
+  if (job || !files.length) return;
+  clearResult();
+  const list = Array.from(files);
+  const types = tool.types.split(',');
+  if (list.some(f => !types.includes(f.name.split('.').pop().toLowerCase()))) {
+    return message('请选择 ' + types.join('、').toUpperCase() + ' 文件。', true);
+  }
+  if (!tool.multi && list.length > 1) return message('此工具每次处理一个文件。', true);
+  const newSize = list.reduce((n, f) => n + f.size, 0);
+  const previous = tool.multi ? items.reduce((n, item) => n + item.file.size, 0) : 0;
+  if (newSize + previous > tool.limit * 1048576) return message('文件大小超出 ' + tool.limit + ' MiB，请先缩小或分批处理。', true);
+  if (list.some(f => !f.size)) return message('文件为空，请重新选择。', true);
+  const next = [];
+  const controller = job = new AbortController();
+  setBusy(true);
+  message('正在读取文件…');
+  try {
+    for (const file of list) {
+      const item = { file };
+      if (tool.types === photo) {
+        const bitmap = await createImageBitmap(file);
+        item.width = bitmap.width;
+        item.height = bitmap.height;
+        try {
+          controller.signal.throwIfAborted();
+          if (active === 'crop') {
+            item.url = URL.createObjectURL(file);
+          } else {
+            // 只保留小缩略图，多图排序时不让浏览器一直解码整组原图。
+            const thumbnail = document.createElement('canvas');
+            const scale = Math.min(1, 100 / Math.max(bitmap.width, bitmap.height));
+            thumbnail.width = Math.max(1, Math.round(bitmap.width * scale));
+            thumbnail.height = Math.max(1, Math.round(bitmap.height * scale));
+            thumbnail.getContext('2d').drawImage(bitmap, 0, 0, thumbnail.width, thumbnail.height);
+            item.url = thumbnail.toDataURL();
+          }
+        } finally {
+          bitmap.close();
+        }
+      }
+      next.push(item);
+    }
+    if (!tool.multi) {
+      if (items[0]?.url?.startsWith('blob:')) URL.revokeObjectURL(items[0].url);
+      items.length = 0;
+    }
+    items.push(...next);
+    showFiles();
+  } catch (error) {
+    if (controller === job) message(controller.signal.aborted ? '已取消' : '图片读取失败，请检查格式和文件内容。' + error.message, true);
+  } finally {
+    if (controller === job) {
+      job = null;
+      setBusy(false);
+    }
+  }
+}
+
+function cropBounds() {
+  return Object.fromEntries(controls.map(input => [input.id, input.valueAsNumber]));
+}
+
+function drawCrop() {
+  clearResult();
+  const { x, y, w, h } = cropBounds();
+  const { width, height } = items[0];
+  $('x').max = width - 1;
+  $('y').max = height - 1;
+  $('w').max = width - x;
+  $('h').max = height - y;
+  $('box').hidden = controls.some(c => !c.validity.valid);
+  Object.assign($('box').style, {
+    left: x / width * 100 + '%', top: y / height * 100 + '%',
+    width: w / width * 100 + '%', height: h / height * 100 + '%'
+  });
+}
+
+function fullCrop() {
+  $('x').value = $('y').value = 0;
+  $('w').value = items[0].width;
+  $('h').value = items[0].height;
+  drawCrop();
+}
+
+const surface = $('surface');
+surface.onpointerdown = event => {
+  if (event.button !== 0 || !event.isPrimary) return;
+  surface.setPointerCapture(event.pointerId);
+  const rect = surface.getBoundingClientRect();
+  const { width, height } = items[0];
+  const getX = e => Math.round(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) * width);
+  const getY = e => Math.round(Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)) * height);
+  const x = getX(event), y = getY(event);
+  surface.onpointermove = e => {
+    if (e.pointerId !== event.pointerId) return;
+    $('x').value = Math.min(x, getX(e), width - 1);
+    $('y').value = Math.min(y, getY(e), height - 1);
+    $('w').value = Math.max(1, Math.abs(x - getX(e)));
+    $('h').value = Math.max(1, Math.abs(y - getY(e)));
+    drawCrop();
+  };
+  surface.onlostpointercapture = () => surface.onpointermove = null;
+};
+
+function present(blob) {
+  const ext = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/png': 'png', 'video/mp4': 'mp4' };
+  const suffix = ext[blob.type] || (active === 'pdf-word' ? 'docx' : 'pdf');
+  const filename = active === 'clean' ? 'clean' : items[0].file.name.replace(/\.[^.]+$/, '') + '-' + active;
+  const download = $('download');
+  download.download = filename + '.' + suffix;
+  download.href = URL.createObjectURL(blob);
+  download.hidden = false;
+  $('print').hidden = true;
+  $('outName').textContent = download.download;
+  const total = items.reduce((sum, item) => sum + item.file.size, 0);
+  let summary = size(total) + ' → ' + size(blob.size);
+  if (['video', 'image', 'pdf'].includes(active)) {
+    summary += blob.size < total ? ' · 减少 ' + ((1 - blob.size / total) * 100).toFixed(1) + '%' : ' · 未变小，建议保留原文件或降低质量';
+  }
+  $('summary').textContent = summary;
+  if (blob.type.startsWith('image/')) {
+    const img = new Image();
+    img.alt = '处理结果';
+    img.onload = () => {
+      if (img.isConnected) $('summary').textContent = summary + ' · ' + img.naturalWidth + ' × ' + img.naturalHeight;
+    };
+    img.src = download.href;
+    $('preview').append(img);
+  } else if (active === 'video') {
+    const video = document.createElement('video');
+    video.controls = true;
+    video.src = download.href;
+    $('preview').append(video);
+  }
+  $('result').hidden = false;
+}
+
+async function run() {
+  if (job) return;
+  if (active === 'crop' && controls.some(c => !c.reportValidity())) return;
+  if (active === 'join' && !$('gap').reportValidity()) return;
+  clearResult();
+  const controller = job = new AbortController();
+  const { signal } = controller;
+  const { file } = items[0];
+  setBusy(true);
+  const options = {
+    signal,
+    progress: n => { if (!signal.aborted) bar.value = n; },
+    quality: $('quality').valueAsNumber / 100, format: $('format').value,
+    dpi: Number($('dpi').value), maxHeight: Number($('height').value),
+    mode: active === 'pdf-word' ? $('wordMode').value : $('pdfMode').value,
+    axis: $('axis').value, gap: $('gap').valueAsNumber, paper: $('paper').value,
+    side: active === 'image' ? Number($('side').value) : 0,
+    crop: active === 'crop' ? cropBounds() : null
+  };
+  message('正在本地处理…');
+  try {
+    let result;
+    if (active === 'word-pdf') {
+      const { previewWord } = await import('./word.js');
+      signal.throwIfAborted();
+      $('print').hidden = $('download').hidden = true;
+      $('outName').textContent = '打印预览';
+      $('summary').textContent = '请在打印窗口中选择「另存为 PDF」。';
+      $('result').hidden = false;
+      const frame = await previewWord(file, $('preview'), signal);
+      $('print').onclick = () => frame.contentWindow.print();
+      $('print').hidden = false;
+    } else {
+      switch (active) {
+        case 'pdf-word': result = await (await import('./pdf.js')).pdfToWord(file, options); break;
+        case 'pdf': result = await (await import('./pdf.js')).compressPdf(file, options); break;
+        case 'video': result = await (await import('./video.js')).compressVideo(file, options); break;
+        case 'images-pdf': result = await imagesToPdf(items, options); break;
+        case 'join': result = await joinImages(items, options); break;
+        case 'clean': result = await processImage(file, { ...options, quality: 0.96 }); break;
+        default: result = await processImage(file, options);
+      }
+      signal.throwIfAborted();
+      present(result);
+    }
+    message('');
+    $('result').scrollIntoView({ block: 'nearest' });
+  } catch (error) {
+    if (controller !== job) return;
+    clearResult();
+    message(signal.aborted ? '已取消' : '处理失败。' + error.message, !signal.aborted);
+  } finally {
+    if (controller === job) {
+      job = null;
+      setBusy(false);
+    }
+  }
+}
+
+$('options').oninput = () => { clearResult(); updateSettings(); };
+$('bounds').oninput = drawCrop;
+$('full').onclick = fullCrop;
+$('run').onclick = run;
+$('clear').onclick = clearFiles;
+$('cancel').onclick = () => { job.abort(); message('正在取消…'); };
+drop.onclick = () => input.click();
+input.onchange = () => { addFiles(input.files); input.value = ''; };
+document.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+document.ondragleave = e => { if (!e.relatedTarget) drop.classList.remove('over'); };
+document.ondrop = e => {
+  e.preventDefault();
+  drop.classList.remove('over');
+  addFiles(e.dataTransfer.files);
+};
+window.addEventListener('hashchange', selectTool);
+selectTool();

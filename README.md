@@ -1,6 +1,6 @@
 # Shawn 的小站
 
-[打开导航页](https://tools.hexiangup.com/) · [竹笛指法练习](https://tools.hexiangup.com/dizi.html) · [本地工具箱](https://tools.hexiangup.com/sites/tools/)
+[打开导航页](https://tools.hexiangup.com/) · [竹笛指法练习](https://tools.hexiangup.com/dizi.html) · [本地工具箱](https://tools.hexiangup.com/sites/tools/) · [文件处理](https://tools.hexiangup.com/sites/files/)
 
 这里放自己做的小网站。首页是静态 HTML，每个小站有独立地址，可以直接收藏或分享。修改首页和普通 HTML 页面无需安装依赖。
 
@@ -24,6 +24,34 @@
 4. **提取与拆分**。对 JSON 对象可填写用半角逗号分隔的顶层字段名，例如 `id,name`，缺少的字段会省略。填写每份行数会在所选目录下新建独立文件夹，按原顺序分片写入。中途取消会终止当前写入，已完成的分片保留。
 
 读取以 2 MiB 为一块，遇到跨块记录会扩大读取范围。单行或单个数组元素连同分隔符最多读取 16 MiB。支持 LF 和 CRLF，导出统一使用 UTF-8 无 BOM 和 LF。大文件模式只读预览，不支持全文直接编辑、排序或去重。
+
+## 文件处理
+
+[打开文件处理](https://tools.hexiangup.com/sites/files/)。选择左侧工具（手机在顶部），拖入文件或点击选择。图片、视频、Word 和 PDF 都在本机浏览器处理。页面按需从本站加载程序、字体和 PDF 字符映射，不需要转换服务。下载后再切换工具，切换会清空当前文件和结果。
+
+| 工具 | 使用说明 |
+| --- | --- |
+| [Word 转 PDF](https://tools.hexiangup.com/sites/files/#word-pdf) | 导入未加密的 `.docx`，生成预览后点击「打印 / 另存为 PDF」，在浏览器打印窗口选择「另存为 PDF」。不支持旧版 `.doc`。请检查分页、字体、复杂表格和中文复制效果，外部链接不激活。 |
+| [PDF 转 Word](https://tools.hexiangup.com/sites/files/#pdf-word) | 输出 DOCX。「可编辑文字」按行提取文字，图文混排页不保留插图和复杂排版，无文字层的页转为图片。「保留版面」每页保存为整张图。两种方式均不做 OCR。 |
+| [图片压缩](https://tools.hexiangup.com/sites/files/#image) | 可限制长边并选择 WebP、JPEG 或 PNG。JPEG 透明区域填白，PNG 可用缩小尺寸来减小体积。 |
+| [视频压缩](https://tools.hexiangup.com/sites/files/#video) | 读取浏览器能解码的 MP4、M4V、MOV、WebM、MKV，输出 MP4（H.264 / AAC）。可选 480p、720p、1080p 高度上限。需要支持相应 WebCodecs 编解码器的浏览器，建议使用桌面 Chrome 或 Edge。字幕等附加轨道可能丢失。 |
+| [PDF 压缩](https://tools.hexiangup.com/sites/files/#pdf) | 优先压缩支持的内嵌 RGB 图片并保留文字。若压缩效果不佳，可用整页图片模式，代价是丢失文字层、链接和表单等交互功能。重新保存可能使数字签名失效，请保留原件。 |
+| [清除图片元信息](https://tools.hexiangup.com/sites/files/#clean) | 根据显示方向重新绘制像素，不带原文件的 EXIF、GPS、XMP、作者等字段。默认输出 `clean.png`，可能比原图大。画面里的信息仍然存在。 |
+| [图片拼接](https://tools.hexiangup.com/sites/files/#join) | 多选图片，调整顺序，纵向等宽或横向等高拼接，可设置白色间距。 |
+| [图片裁剪](https://tools.hexiangup.com/sites/files/#crop) | 在原图上拖选，或输入像素位置和尺寸。 |
+| [图片转 PDF](https://tools.hexiangup.com/sites/files/#images-pdf) | 调整页序后按图片大小或 A4 导出，一图一页。图片使用白底 JPEG。 |
+
+图片支持静态 JPG、PNG、WebP 和浏览器可解码的 AVIF。动画只会保留静态画面。压缩请比较实际体积和质量，已经高度压缩的文件可能不会变小。
+
+文件处理会在内存中生成结果。为降低内存耗尽风险，页面限制 DOCX 30 MiB、PDF 100 MiB、视频 500 MiB、单图操作 50 MiB，拼接和图片转 PDF 每批共 100 MiB。图片输出画布限制为长边 16384 像素、总计 3200 万像素。这些是入口保护值，实际可处理大小还受设备、页数、图片解码尺寸和视频时长影响。
+
+### 更新文件处理依赖
+
+仓库已包含 [静态依赖](./sites/files/vendor/)，普通开发和发布无需安装 Node.js。只有升级依赖时才需要在 [scripts/files](./scripts/files/) 中用 Node.js 24 执行 `npm ci --ignore-scripts` 和 `npm run build`。依赖变更后一起提交锁文件、静态文件和许可证。不要提交 `node_modules/`。
+
+- [docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[docx](https://github.com/dolanmiu/docx) 和 [pdf-lib](https://github.com/Hopding/pdf-lib) 使用浏览器构建。[许可说明](./sites/files/vendor/documents.LICENSE.txt)
+- [PDF.js](https://github.com/mozilla/pdf.js) 的脚本、Worker、字符映射、标准字体和解码器来自 `pdfjs-dist`。[许可证及资源](./sites/files/vendor/pdfjs/)
+- [Mediabunny 1.66.8 源码包](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) 包含原始源码，本站采用其中的浏览器发行版。[MPL 2.0](./sites/files/vendor/mediabunny.LICENSE.txt)
 
 ## 新增一个小站
 

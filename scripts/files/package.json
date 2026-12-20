@@ -1,0 +1,15 @@
+{
+  "name": "tools-site-files",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "docx": "9.18.0",
+    "docx-preview": "0.4.1",
+    "esbuild": "0.28.2",
+    "mediabunny": "1.66.8",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438"
+  }
+}

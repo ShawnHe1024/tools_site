@@ -30,9 +30,10 @@ p { margin-top: 12px; color: #53645b; text-wrap: pretty; }
 .intro p { font-size: clamp(15px, 2vw, 18px); }
 .plane { width: 26%; margin-right: 2%; }
 
-.sites { display: flex; flex-wrap: wrap; gap: 24px; }
+.sites { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 284px), 1fr)); gap: 24px; }
 .site {
-  flex: 1 1 360px;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid #e6ddcc;
   border-radius: 24px;
@@ -48,6 +49,8 @@ p { margin-top: 12px; color: #53645b; text-wrap: pretty; }
   gap: 7px;
 }
 h2 { font-size: 26px; line-height: 1.3; margin-top: 14px; }
+.info { flex: 1; display: flex; flex-direction: column; align-items: flex-start; }
+.info p { flex: 1; }
 .site:only-child .info h2 { font-size: clamp(26px, 3.4vw, 38px); }
 .action {
   margin-top: 22px;
