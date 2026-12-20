@@ -1,13 +1,23 @@
 # Shawn 的小站
 
-[打开导航页](https://shawnhe1024.github.io/demo_site/) · [竹笛指法练习](https://shawnhe1024.github.io/demo_site/dizi.html)
+[打开导航页](https://tools.hexiangup.com/) · [竹笛指法练习](https://tools.hexiangup.com/dizi.html) · [本地工具箱](https://tools.hexiangup.com/sites/tools/)
 
 这里放自己做的小网站。首页是静态 HTML，每个小站有独立地址，可以直接收藏或分享。修改首页和普通 HTML 页面无需安装依赖。
+
+## 本地工具箱
+
+| 工具 | 用法 |
+| --- | --- |
+| [文本处理](https://tools.hexiangup.com/sites/tools/#text) | 拖入 TXT 或粘贴文本。支持行去重、去空行、去除每行首尾空格、排序、大小写转换和查找替换。 |
+| [JSON / JSONL](https://tools.hexiangup.com/sites/tools/#json) | 拖入文件自动识别后缀并校验，粘贴时用下拉框选格式。支持 JSON 格式化、压缩、数组与 JSONL 互转。JSONL 每行一个值，空行会提示行号。 |
+| [强密码](https://tools.hexiangup.com/sites/tools/#password) | 默认 24 位，可调至 16–64 位。使用浏览器的 `crypto.getRandomValues`，可选字符类型和排除易混淆字符。 |
+
+在[工具箱](./sites/tools/index.html)里，每次可拖入或选择一个 UTF-8 文件。文件在浏览器内读入内存，内容不会上传，也不写入浏览器本地存储。处理后可撤销上一次操作、复制或下载新文件。下载文本使用 UTF-8 和 LF 换行。刷新前请保存需要的结果。
 
 ## 新增一个小站
 
 1. 单文件页面可以像 [dizi.html](./dizi.html) 一样放在根目录。带脚本、样式或图片的小站放在 `sites/<名称>/`，入口为 `index.html`。目录名建议用小写英文和短横线。
-2. 在 [index.html](./index.html) 的 `<nav class="sites">` 内加一个链接。下面以计时器为例，封面图可省略。带封面的入口独占一行，普通入口会根据屏幕宽度自动分栏。
+2. 在 [index.html](./index.html) 的 `<nav class="sites">` 内加一个链接。下面以计时器为例，封面图可省略。入口会根据屏幕宽度自动分栏。
 3. 在子站加上返回导航的普通链接。从根目录的单文件页用 `href="./"`，从 `sites/timer/index.html` 用 `href="../../"`。
 
 ```html
@@ -21,7 +31,7 @@
 </a>
 ```
 
-项目发布在 `/demo_site/` 下。导航和本地资源都用相对路径，例如 `./dizi.html`。写成 `/dizi.html` 会跳到域名根目录，丢掉项目名。
+自定义域名从根目录提供页面，GitHub 默认项目地址带有 `/demo_site/` 前缀。导航和资源都用相对路径，例如 `./dizi.html`，两种路径都能使用。
 
 ## 加入 React 小站
 

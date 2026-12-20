@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>本地工具箱 · Shawn</title>
+  <link rel="icon" href="../../assets/mark.svg">
+  <link rel="stylesheet" href="./tools.css">
+  <script src="./tools.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../../"><img src="../../assets/mark.svg" width="36" height="36" alt="">Shawn</a>
+    <a class="back" href="../../">← 小站导航</a>
+  </header>
+
+  <main>
+    <div class="title">
+      <h1>本地工具箱</h1>
+      <span class="privacy">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5.5V11q0 6.5 8.5 11 8.5-4.5 8.5-11V5.5Z M8 12l3 3 5-6"/></svg>
+        仅在浏览器内处理，内容不会上传
+      </span>
+    </div>
+    <nav aria-label="选择工具">
+      <a href="#text">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7V4h13v3M8.5 4v16M5 20h7M14 12V10h8v2m-4-2v10m-2 0h4"/></svg>
+        文本处理
+      </a>
+      <a href="#json">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H7q-2 0-2 3v3q0 3-3 3 3 0 3 3v3q0 3 2 3h2M15 3h2q2 0 2 3v3q0 3 3 3-3 0-3 3v3q0 3-2 3h-2"/></svg>
+        JSON / JSONL
+      </a>
+      <a href="#password">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 14a6 6 0 1 0-3-3l-8 8v3h4v-3h3v-3h2Z"/><circle cx="16.5" cy="7.5" r="1"/></svg>
+        强密码
+      </a>
+    </nav>
+
+    <section id="text" aria-label="文本处理" hidden>
+      <div class="commands">
+        <button data-op="unique">行去重</button>
+        <button data-op="blanks">去空行</button>
+        <button data-op="trim">去首尾空格</button>
+        <button data-op="sort">按行排序</button>
+        <button data-op="upper">转大写</button>
+        <button data-op="lower">转小写</button>
+        <button aria-expanded="false" aria-controls="replace" id="toggle">查找替换</button>
+      </div>
+      <form id="replace" hidden autocomplete="off">
+        <input aria-label="查找内容" placeholder="查找内容" required spellcheck="false">
+        <input aria-label="替换为" placeholder="替换为（留空即删除）" spellcheck="false">
+        <button>全部替换</button>
+      </form>
+    </section>
+
+    <section id="json" aria-label="JSON 和 JSONL 处理" hidden>
+      <div class="commands">
+        <select aria-label="输入格式">
+          <option value="json">JSON</option>
+          <option value="jsonl">JSONL</option>
+        </select>
+        <button data-op="check">校验</button>
+        <button data-op="pretty">格式化</button>
+        <button data-op="compact">压缩</button>
+        <button data-op="convert">转 JSONL</button>
+      </div>
+    </section>
+
+    <template id="editor">
+      <div class="toolbar">
+        <input type="file" hidden>
+        <button class="open">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 20l3-9h16l-3 9Z"/></svg>
+          选择文件
+        </button>
+        <span class="filename"></span>
+        <button class="undo" disabled title="撤销上一次工具操作">撤销</button>
+        <button class="clear">清空</button>
+        <button class="download">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>
+          下载
+        </button>
+        <button class="copy primary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>
+          复制
+        </button>
+      </div>
+      <div class="pad">
+        <textarea autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder=" "></textarea>
+        <div class="hint" aria-hidden="true">
+          <svg viewBox="0 0 84 72">
+            <path d="M13 30q-7 29 26 35t34-26Q69 9 42 9T13 30" fill="#e8f1e9" stroke="none"/>
+            <g transform="rotate(-9 38 35)">
+              <path d="M26 11h22l11 11v31q0 4-4 4H26q-4 0-4-4V15q0-4 4-4Z" fill="white"/>
+              <path d="M48 11v11h11M30 28h17M30 36h13M30 44h9"/>
+            </g>
+            <circle cx="56" cy="51" r="14" fill="#ffdfac"/>
+            <path d="M56 58V44m-6 6 6-6 6 6M9 16l5 4M18 8l2 6M68 25l5-4"/>
+          </svg>
+          <strong></strong>
+          <span>也可以点击这里，直接输入或粘贴</span>
+        </div>
+      </div>
+      <div class="status">
+        <span class="stats"></span>
+        <span role="status"></span>
+      </div>
+    </template>
+
+    <section id="password" aria-label="强密码生成器" hidden>
+      <div class="generator">
+        <div class="result">
+          <output aria-label="生成的密码" aria-live="off"></output>
+          <button class="refresh" aria-label="重新生成" title="重新生成">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/></svg>
+          </button>
+          <button class="copy primary">复制密码</button>
+        </div>
+        <div role="status"></div>
+        <label class="length">密码长度 <strong>24</strong>
+          <input type="range" min="16" max="64" value="24" aria-label="密码长度">
+        </label>
+        <fieldset>
+          <legend>使用字符</legend>
+          <label><input type="checkbox" checked value="ABCDEFGHIJKLMNOPQRSTUVWXYZ">大写字母 <small>A–Z</small></label>
+          <label><input type="checkbox" checked value="abcdefghijklmnopqrstuvwxyz">小写字母 <small>a–z</small></label>
+          <label><input type="checkbox" checked value="0123456789">数字 <small>0–9</small></label>
+          <label><input type="checkbox" checked value="!@#$%^&amp;*()-_=+[]{}:,.?">符号 <small>!@#</small></label>
+        </fieldset>
+        <label><input id="exclude" type="checkbox">排除易混淆字符 <small>0 O o 1 I l</small></label>
+        <p>使用浏览器的安全随机数生成。请把需要的密码保存到密码管理器，刷新后无法找回。</p>
+      </div>
+    </section>
+    <noscript>请启用 JavaScript 使用本地工具。</noscript>
+  </main>
+</body>
+</html>
