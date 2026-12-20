@@ -1,10 +1,10 @@
 # Shawn 的小站
 
-[打开导航页](https://tools.hexiangup.com/) · [竹笛指法练习](https://tools.hexiangup.com/dizi.html) · [本地工具箱](https://tools.hexiangup.com/sites/tools/) · [文件处理](https://tools.hexiangup.com/sites/files/)
+[打开导航页](https://tools.hexiangup.com/) · [竹笛指法练习](https://tools.hexiangup.com/dizi.html) · [内容处理](https://tools.hexiangup.com/sites/tools/) · [文件处理](https://tools.hexiangup.com/sites/files/)
 
 这里放自己做的小网站。首页是静态 HTML，每个小站有独立地址，可以直接收藏或分享。修改首页和普通 HTML 页面无需安装依赖。
 
-## 本地工具箱
+## 内容处理
 
 | 工具 | 用法 |
 | --- | --- |

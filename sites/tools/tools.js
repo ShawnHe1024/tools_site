@@ -13,7 +13,7 @@ function showTool() {
     link.setAttribute('aria-current', link.hash === '#' + active.id ? 'page' : 'false');
   }
   if (active === password && !result.value) generate();
-  document.title = document.querySelector('[aria-current="page"]').textContent.trim() + ' · 本地工具箱';
+  document.title = document.querySelector('[aria-current="page"]').textContent.trim() + ' · 内容处理';
 }
 
 function report(panel, message, error = false) {
