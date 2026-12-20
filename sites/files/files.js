@@ -1,4 +1,5 @@
 import { processImage, joinImages, imagesToPdf } from './images.js';
+import { compressVideo, memoryLimit } from './video.js';
 
 if (location.origin === 'http://tools.hexiangup.com') location.replace(location.href.replace(/^http:/, 'https:'));
 
@@ -20,9 +21,9 @@ const tools = {
     hint: '按原比例缩小，不放大。PNG 无损输出时，缩小尺寸通常更有效。'
   },
   video: {
-    types: 'mp4,m4v,mov,webm,mkv', limit: 500, action: '压缩视频',
+    types: 'mp4,m4v,mov,webm,mkv', action: '压缩视频',
     intro: '按原比例缩小画面，导出 H.264 视频和 AAC 音频的 MP4 文件。',
-    hint: '请使用支持相应编解码器的新版 Chrome 或 Edge。结果暂存在内存，建议先用短片。字幕等附加轨道可能丢失。'
+    hint: '超过 500 MiB 自动分块写入本地文件。请用桌面 Chrome 或 Edge，保留磁盘空间，处理期间不要切换工具或关闭页面。字幕等附加轨道可能丢失。'
   },
   pdf: {
     types: 'pdf', limit: 100, action: '压缩 PDF',
@@ -59,8 +60,14 @@ const bar = document.querySelector('progress');
 const links = document.querySelectorAll('nav a');
 
 function size(n) {
+  if (n >= 1024 ** 3) return (n / 1024 ** 3).toFixed(2) + ' GiB';
   if (n < 1024) return n + ' B';
   return n < 1048576 ? (n / 1024).toFixed(1) + ' KiB' : (n / 1048576).toFixed(2) + ' MiB';
+}
+
+function duration(seconds) {
+  const n = Math.floor(seconds);
+  return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
 }
 
 function message(text, error = false) {
@@ -99,6 +106,7 @@ function setBusy(busy) {
   $('run').disabled = busy || items.length < (active === 'join' ? 2 : 1);
   $('clear').disabled = busy;
   $('list').inert = $('cropper').inert = busy;
+  $('cancel').disabled = false;
   $('cancel').hidden = bar.hidden = !busy;
   bar.removeAttribute('value');
 }
@@ -106,6 +114,11 @@ function setBusy(busy) {
 function showFiles() {
   clearResult();
   $('list').replaceChildren();
+  if (active === 'video') {
+    const large = items[0]?.file.size > memoryLimit;
+    $('run').textContent = large ? '选择保存位置并压缩' : tool.action;
+    if (large && !window.showSaveFilePicker) message('当前浏览器无法将大视频直接写入磁盘。请用桌面 Chrome 或 Edge 通过 HTTPS 打开。', true);
+  }
   $('clear').hidden = !items.length;
   drop.classList.toggle('compact', !!items.length);
   drop.querySelector('span').textContent = !items.length ? '点击选择' : tool.multi ? '继续添加' : '更换文件';
@@ -175,7 +188,9 @@ function selectTool() {
   input.multiple = !!tool.multi;
   input.accept = tool.types.split(',').map(t => '.' + t).join(',');
   const formats = tool.types === photo ? '静态 JPG、PNG、WebP、AVIF' : tool.types.toUpperCase().replaceAll(',', '、');
-  drop.querySelector('small').textContent = formats + (tool.multi ? ' · 可多选，共' : ' · 单个') + ' ≤ ' + tool.limit + ' MiB';
+  drop.querySelector('small').textContent = active === 'video'
+    ? formats + ' · 支持数 GiB 大视频'
+    : formats + (tool.multi ? ' · 可多选，共' : ' · 单个') + ' ≤ ' + tool.limit + ' MiB';
   $('format').value = active === 'image' ? 'image/webp' : 'image/png';
   $('quality').value = active === 'pdf' ? 70 : 80;
   updateSettings();
@@ -193,7 +208,7 @@ async function addFiles(files) {
   if (!tool.multi && list.length > 1) return message('此工具每次处理一个文件。', true);
   const newSize = list.reduce((n, f) => n + f.size, 0);
   const previous = tool.multi ? items.reduce((n, item) => n + item.file.size, 0) : 0;
-  if (newSize + previous > tool.limit * 1048576) return message('文件大小超出 ' + tool.limit + ' MiB，请先缩小或分批处理。', true);
+  if (tool.limit && newSize + previous > tool.limit * 1048576) return message('文件大小超出 ' + tool.limit + ' MiB，请先缩小或分批处理。', true);
   if (list.some(f => !f.size)) return message('文件为空，请重新选择。', true);
   const next = [];
   const controller = job = new AbortController();
@@ -287,21 +302,23 @@ surface.onpointerdown = event => {
   surface.onlostpointercapture = () => surface.onpointermove = null;
 };
 
-function present(blob) {
+function present(blob, elapsed) {
+  const saved = active === 'video' && blob instanceof File;
   const ext = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/png': 'png', 'video/mp4': 'mp4' };
   const suffix = ext[blob.type] || (active === 'pdf-word' ? 'docx' : 'pdf');
   const filename = active === 'clean' ? 'clean' : items[0].file.name.replace(/\.[^.]+$/, '') + '-' + active;
   const download = $('download');
   download.download = filename + '.' + suffix;
   download.href = URL.createObjectURL(blob);
-  download.hidden = false;
+  download.hidden = saved;
   $('print').hidden = true;
-  $('outName').textContent = download.download;
+  $('outName').textContent = saved ? '已保存 · ' + blob.name : download.download;
   const total = items.reduce((sum, item) => sum + item.file.size, 0);
   let summary = size(total) + ' → ' + size(blob.size);
   if (['video', 'image', 'pdf'].includes(active)) {
     summary += blob.size < total ? ' · 减少 ' + ((1 - blob.size / total) * 100).toFixed(1) + '%' : ' · 未变小，建议保留原文件或降低质量';
   }
+  if (active === 'video') summary += ' · 耗时 ' + elapsed.toFixed(1) + ' 秒';
   $('summary').textContent = summary;
   if (blob.type.startsWith('image/')) {
     const img = new Image();
@@ -313,6 +330,7 @@ function present(blob) {
     $('preview').append(img);
   } else if (active === 'video') {
     const video = document.createElement('video');
+    video.preload = 'metadata';
     video.controls = true;
     video.src = download.href;
     $('preview').append(video);
@@ -331,7 +349,20 @@ async function run() {
   setBusy(true);
   const options = {
     signal,
-    progress: n => { if (!signal.aborted) bar.value = n; },
+    progress: (n, seconds, elapsed) => {
+      if (signal.aborted) return;
+      bar.value = n;
+      if (active === 'video') {
+        const remaining = n > 0.01 ? ' · 预计剩余 ' + duration(elapsed / n - elapsed) : '';
+        message('压缩 ' + (n * 100).toFixed(1) + '% · 已处理视频 ' + duration(seconds) + ' · 已用时 ' + duration(elapsed) + remaining);
+      }
+    },
+    saving: () => {
+      if (signal.aborted) return;
+      $('cancel').disabled = true;
+      bar.value = 1;
+      message('正在完成本地写入…');
+    },
     quality: $('quality').valueAsNumber / 100, format: $('format').value,
     dpi: Number($('dpi').value), maxHeight: Number($('height').value),
     mode: active === 'pdf-word' ? $('wordMode').value : $('pdfMode').value,
@@ -341,7 +372,7 @@ async function run() {
   };
   message('正在本地处理…');
   try {
-    let result;
+    let result, elapsed;
     if (active === 'word-pdf') {
       const { previewWord } = await import('./word.js');
       signal.throwIfAborted();
@@ -356,21 +387,22 @@ async function run() {
       switch (active) {
         case 'pdf-word': result = await (await import('./pdf.js')).pdfToWord(file, options); break;
         case 'pdf': result = await (await import('./pdf.js')).compressPdf(file, options); break;
-        case 'video': result = await (await import('./video.js')).compressVideo(file, options); break;
+        case 'video': ({ output: result, elapsed } = await compressVideo(file, options)); break;
         case 'images-pdf': result = await imagesToPdf(items, options); break;
         case 'join': result = await joinImages(items, options); break;
         case 'clean': result = await processImage(file, { ...options, quality: 0.96 }); break;
         default: result = await processImage(file, options);
       }
       signal.throwIfAborted();
-      present(result);
+      present(result, elapsed);
     }
     message('');
     $('result').scrollIntoView({ block: 'nearest' });
   } catch (error) {
     if (controller !== job) return;
     clearResult();
-    message(signal.aborted ? '已取消' : '处理失败。' + error.message, !signal.aborted);
+    const cancelled = signal.aborted || (active === 'video' && error.name === 'AbortError');
+    message(cancelled ? '已取消' : '处理失败。' + error.message, !cancelled);
   } finally {
     if (controller === job) {
       job = null;

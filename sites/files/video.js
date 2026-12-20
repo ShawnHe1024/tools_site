@@ -1,54 +1,42 @@
-import {
-  BlobSource, BufferTarget, Conversion, Input, Output, Mp4OutputFormat, Quality,
-  MP4, QTFF, WEBM, MATROSKA
-} from './vendor/mediabunny.min.mjs';
+export const memoryLimit = 500 * 1024 * 1024;
 
-export async function compressVideo(file, { quality, maxHeight, progress, signal }) {
-  signal.throwIfAborted();
-  if (!window.VideoEncoder || !window.VideoDecoder) {
-    throw new Error('视频压缩需要 WebCodecs，请用新版 Chrome 或 Edge 通过 HTTPS 打开。');
-  }
-  const input = new Input({ formats: [MP4, QTFF, WEBM, MATROSKA], source: new BlobSource(file) });
-  try {
-    if (!await input.canRead() || !await input.getPrimaryVideoTrack()) {
-      throw new Error('未读到视频画面，请检查文件格式和内容。');
+export async function compressVideo(file, { quality, maxHeight, signal, progress, saving }) {
+  let handle;
+  if (file.size > memoryLimit) {
+    if (!window.showSaveFilePicker) {
+      throw new Error('大视频需要直接写入本地文件。请用桌面版 Chrome 或 Edge 通过 HTTPS 打开。');
     }
-    const target = new BufferTarget();
-    const conversion = await Conversion.init({
-      input,
-      output: new Output({ format: new Mp4OutputFormat({ fastStart: false }), target }),
-      video: async track => {
-        const sourceHeight = await track.getDisplayHeight();
-        const height = Math.min(sourceHeight, maxHeight);
-        const width = await track.getDisplayWidth() * height / sourceHeight;
-        // 按缩放后像素数估算目标码率，已有平均码率时也将其纳入上限。
-        const rate = await track.getAverageBitrate();
-        const budget = width * height * 3 * quality ** 2;
-        const bitrate = Math.round(rate ? Math.min(budget, rate * quality) : budget);
-        return { codec: 'avc', height, quality: new Quality({ bitrate }) };
-      },
-      audio: { codec: 'aac' },
-      showWarnings: false
+    handle = await window.showSaveFilePicker({
+      suggestedName: file.name.replace(/\.[^.]+$/, '') + '-' + maxHeight + 'p.mp4',
+      types: [{ description: 'MP4 视频', accept: { 'video/mp4': ['.mp4'] } }],
+      excludeAcceptAllOption: true
     });
-    signal.throwIfAborted();
-    if (conversion.discardedTracks.some(({ track }) => track.isAudioTrack())) {
-      throw new Error('浏览器无法保留所有音轨，已停止以免丢失声音。请尝试 AAC 音轨的视频。');
+    const destination = await handle.getFile();
+    if (destination.name.toLowerCase() === file.name.toLowerCase() && destination.size === file.size) {
+      throw new Error('请选择与原视频不同的文件名，避免覆盖原件。');
     }
-    if (!conversion.isValid || conversion.discardedTracks.some(({ track }) => track.isVideoTrack())) {
-      throw new Error('浏览器无法解码此视频或编码 H.264，请换用支持该编码的浏览器。');
-    }
-
-    conversion.onProgress = progress;
-    const cancel = () => conversion.cancel();
-    signal.addEventListener('abort', cancel);
-    try {
-      await conversion.execute();
-    } finally {
-      signal.removeEventListener('abort', cancel);
-      signal.throwIfAborted();
-    }
-    return new Blob([target.buffer], { type: 'video/mp4' });
+  }
+  signal.throwIfAborted();
+  const start = performance.now();
+  const worker = new Worker(new URL('./video-worker.js', import.meta.url), { type: 'module' });
+  const cancel = () => worker.postMessage({ type: 'cancel' });
+  signal.addEventListener('abort', cancel);
+  try {
+    const output = await new Promise((resolve, reject) => {
+      worker.onmessage = ({ data }) => {
+        if (data.type === 'done') resolve(data.output);
+        if (data.type === 'error') reject(new Error(data.message));
+        if (data.type === 'saving') saving();
+        if (data.type === 'progress') {
+          progress(data.fraction, data.seconds, (performance.now() - start) / 1000);
+        }
+      };
+      worker.onerror = event => reject(new Error(event.message || '视频处理线程无法启动。'));
+      worker.postMessage({ file, quality, maxHeight, handle });
+    });
+    return { output, elapsed: (performance.now() - start) / 1000 };
   } finally {
-    input.dispose();
+    signal.removeEventListener('abort', cancel);
+    worker.terminate();
   }
 }

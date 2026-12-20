@@ -27,14 +27,14 @@
 
 ## 文件处理
 
-[打开文件处理](https://tools.hexiangup.com/sites/files/)。选择左侧工具（手机在顶部），拖入文件或点击选择。图片、视频、Word 和 PDF 都在本机浏览器处理。页面按需从本站加载程序、字体和 PDF 字符映射，不需要转换服务。下载后再切换工具，切换会清空当前文件和结果。
+[打开文件处理](https://tools.hexiangup.com/sites/files/)。选择左侧工具（手机在顶部），拖入文件或点击选择。图片、视频、Word 和 PDF 都在本机浏览器处理。页面按需从本站加载程序、字体和 PDF 字符映射，不需要转换服务。请先保存结果再切换工具。切换会取消当前处理并清空预览。
 
 | 工具 | 使用说明 |
 | --- | --- |
 | [Word 转 PDF](https://tools.hexiangup.com/sites/files/#word-pdf) | 导入未加密的 `.docx`，生成预览后点击「打印 / 另存为 PDF」，在浏览器打印窗口选择「另存为 PDF」。不支持旧版 `.doc`。请检查分页、字体、复杂表格和中文复制效果，外部链接不激活。 |
 | [PDF 转 Word](https://tools.hexiangup.com/sites/files/#pdf-word) | 输出 DOCX。「可编辑文字」按行提取文字，图文混排页不保留插图和复杂排版，无文字层的页转为图片。「保留版面」每页保存为整张图。两种方式均不做 OCR。 |
 | [图片压缩](https://tools.hexiangup.com/sites/files/#image) | 可限制长边并选择 WebP、JPEG 或 PNG。JPEG 透明区域填白，PNG 可用缩小尺寸来减小体积。 |
-| [视频压缩](https://tools.hexiangup.com/sites/files/#video) | 读取浏览器能解码的 MP4、M4V、MOV、WebM、MKV，输出 MP4（H.264 / AAC）。可选 480p、720p、1080p 高度上限。需要支持相应 WebCodecs 编解码器的浏览器，建议使用桌面 Chrome 或 Edge。字幕等附加轨道可能丢失。 |
+| [视频压缩](https://tools.hexiangup.com/sites/files/#video) | 读取浏览器能解码的 MP4、M4V、MOV、WebM、MKV，输出 MP4（H.264 / AAC）。可选 480p、720p、1080p 高度上限。超过 500 MiB 自动启用分块写盘，详见下方说明。字幕等附加轨道可能丢失。 |
 | [PDF 压缩](https://tools.hexiangup.com/sites/files/#pdf) | 优先压缩支持的内嵌 RGB 图片并保留文字。若压缩效果不佳，可用整页图片模式，代价是丢失文字层、链接和表单等交互功能。重新保存可能使数字签名失效，请保留原件。 |
 | [清除图片元信息](https://tools.hexiangup.com/sites/files/#clean) | 根据显示方向重新绘制像素，不带原文件的 EXIF、GPS、XMP、作者等字段。默认输出 `clean.png`，可能比原图大。画面里的信息仍然存在。 |
 | [图片拼接](https://tools.hexiangup.com/sites/files/#join) | 多选图片，调整顺序，纵向等宽或横向等高拼接，可设置白色间距。 |
@@ -43,7 +43,18 @@
 
 图片支持静态 JPG、PNG、WebP 和浏览器可解码的 AVIF。动画只会保留静态画面。压缩请比较实际体积和质量，已经高度压缩的文件可能不会变小。
 
-文件处理会在内存中生成结果。为降低内存耗尽风险，页面限制 DOCX 30 MiB、PDF 100 MiB、视频 500 MiB、单图操作 50 MiB，拼接和图片转 PDF 每批共 100 MiB。图片输出画布限制为长边 16384 像素、总计 3200 万像素。这些是入口保护值，实际可处理大小还受设备、页数、图片解码尺寸和视频时长影响。
+为降低内存耗尽风险，页面限制 DOCX 30 MiB、PDF 100 MiB、单图操作 50 MiB，拼接和图片转 PDF 每批共 100 MiB。图片输出画布限制为长边 16384 像素、总计 3200 万像素。实际可处理大小还受设备、页数和图片解码尺寸影响。
+
+### 大视频压缩
+
+在桌面版 Chrome 或 Edge 打开 [视频压缩](https://tools.hexiangup.com/sites/files/#video)，拖入文件，调整高度和质量。浏览器需要支持输入格式和输出所需的 WebCodecs 编解码器。
+
+- **不超过 500 MiB** 的视频仍可先预览，确认后点击下载。
+- **超过 500 MiB** 的视频点击「选择保存位置并压缩」，选择新的本地 MP4 文件。浏览器需支持 [本地保存选择器](https://developer.mozilla.org/en-US/docs/Web/API/Window/showSaveFilePicker)。在不支持的浏览器中会提示更换浏览器。完成后文件已保存，可以直接预览。
+- 后台线程按需读取原文件。大视频通过 [Mediabunny](https://mediabunny.dev/guide/writing-media-files) 以 2 MiB 为目标块大小写入磁盘，不在内存拼接整个输出。保留足够的可用空间，处理期间请勿关闭页面或切换工具。进度条下方显示已处理的时长、耗时和预计剩余时间。
+- 取消或转换失败时中止写入。若在选择器中指定了新文件名，浏览器可能留下空文件。请勿选择原文件作为输出。
+
+已用实际写入磁盘的 3.46 GiB 1080p 和 5.17 GiB 4K H.264 / AAC 测试视频在 Chrome 中验证 720p 输出。样片分别为 6 分 24 秒、5 分 12 秒。另用 20 分钟的 3.35 GiB 样片验证 1080p 输出，生成约 583 MiB 的 MP4。测试采用合成动态画面和连续音轨，用 Chrome 的站点私有文件系统提供真实磁盘句柄，代替手动选择保存位置。文件大小不能单独预测耗时和内存，视频时长、分辨率、帧率、编码、设备和磁盘速度都会影响结果。
 
 ### 更新文件处理依赖
 
