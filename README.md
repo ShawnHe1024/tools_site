@@ -42,7 +42,7 @@
 </a>
 ```
 
-自定义域名从根目录提供页面，GitHub 默认项目地址带有 `/demo_site/` 前缀。导航和资源都用相对路径，例如 `./dizi.html`，两种路径都能使用。
+分享时请使用 [正式 HTTPS 地址](https://tools.hexiangup.com/)。GitHub Pages 默认项目地址带有 `/tools_site/` 前缀，当前会跳转到自定义域名的 HTTP 地址。导航和资源都用相对路径，例如 `./dizi.html`，兼容根目录和项目子路径。
 
 ## 加入 React 小站
 
@@ -50,13 +50,13 @@ React 可以和普通 HTML 共用这个导航。以 Vite 项目为例，可以�
 
 1. 在 React 项目目录执行 `npm run build -- --base=./`。也可以在已有 Vite 配置中设置 [`base: './'`](https://vite.dev/guide/build.html#relative-base)，以后直接执行 `npm run build`。
 2. 把 `dist/` **里面的内容**复制到 `sites/timer/`，确保入口是 `sites/timer/index.html`。将该目录下的 HTML、JS、CSS 等一起提交。每次修改源码后，重新构建并同步产物。
-3. 首页仍链接到 `./sites/timer/`。应用内需要多个视图时，推荐 [HashRouter](https://reactrouter.com/api/declarative-routers/HashRouter)。例如刷新 `/demo_site/sites/timer/#/history` 时，Pages 仍然请求计时器的入口。直接使用 `/demo_site/sites/timer/history` 这样的路径且没有对应静态文件时，刷新会返回 404。
+3. 首页仍链接到 `./sites/timer/`。应用内需要多个视图时，推荐 [HashRouter](https://reactrouter.com/api/declarative-routers/HashRouter)。例如刷新 `/tools_site/sites/timer/#/history` 时，Pages 仍然请求计时器的入口。直接使用 `/tools_site/sites/timer/history` 这样的路径且没有对应静态文件时，刷新会返回 404。
 
 ## 预览和发布
 
-在仓库根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1`，打开 [本地首页](http://127.0.0.1:8000/)。要复现线上子路径，可以把要发布的文件放到单独的 `demo_site/` 目录，在它的上一级启动服务，访问 `/demo_site/`。
+在仓库根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1`，打开 [本地首页](http://127.0.0.1:8000/)。要复现线上子路径，可以把要发布的文件放到单独的 `tools_site/` 目录，在它的上一级启动服务，访问 `/tools_site/`。
 
-[GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site) 当前从 `main` 分支的根目录发布。`.nojekyll` 让 Pages 直接提供静态文件。推送后可在 [Actions](https://github.com/ShawnHe1024/demo_site/actions) 查看部署结果。这个配置不会自动构建 React，也不运行后端服务。
+[GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site) 当前从 `main` 分支的根目录发布。`.nojekyll` 让 Pages 直接提供静态文件。推送后可在 [Actions](https://github.com/ShawnHe1024/tools_site/actions) 查看部署结果。这个配置不会自动构建 React，也不运行后端服务。
 
 仓库和站点均公开。请勿提交密钥、个人录音或其他私密数据。即使源码目录没有导航入口，文件仍可被直接访问。
 
