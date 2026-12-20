@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>竹笛指法练习</title>
+<link rel="icon" href="./assets/mark.svg">
 <meta name="claude:search" content="六孔竹笛（笛子）筒音作5的入门指法教程：一支横放的竹笛图，点音符或直接点音孔就能看到按法、听到声音。可以切换笛子调门（C D E F G A）或吹筒音自动测出调门，切换音色（明亮或柔和）、急吹高八度；有测音准的表盘，可实时听或上传一段录音分析偏高偏低；下方有带简谱的练习曲，按标准速度播放，播放时指法图跟着变。还有零基础吹响步骤和吹不响、杂音、发闷的原因对照，并能判断录音是气声还是干净的音。类似互动指法表、调音器和跟练播放器。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -24,6 +25,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 
 /* hero */
 .hero{background:var(--deep);color:#f4f1e6}
+.home{display:inline-block;margin-bottom:18px;color:#cfd8cf;font-size:15px;text-decoration:none}
+.home:hover,.home:focus-visible{text-decoration:underline}
 .hero p.lead{color:#cfd8cf;max-width:62ch}
 .stage{margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:20px;align-items:center}
 @media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr)}}
@@ -140,6 +143,7 @@ input[type=range]{width:160px;accent-color:var(--red);min-height:44px}
 
 <section class="band hero">
   <div class="wrap">
+    <a class="home" href="./">← 小站导航</a>
     <h1>六孔竹笛指法练习</h1>
     <p class="lead">筒音作 5，从低音 5 到中音 4。点下面的音符，或者直接点笛子上的音孔，都能看到怎么按、听到是什么声音。</p>
 

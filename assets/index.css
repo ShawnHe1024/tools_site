@@ -1,0 +1,91 @@
+* { box-sizing: border-box; }
+body {
+  max-width: 1144px;
+  margin: auto;
+  padding: 0 clamp(20px, 5vw, 56px);
+  color: #19392e;
+  background: #fbfbf7;
+  font: 16px/1.65 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+h1, h2, p { margin: 0; }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 3px solid #267553; outline-offset: 5px; }
+header, footer, .intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header { padding: 26px 0; border-bottom: 1px solid #dbe2da; }
+.brand, .github, .category, .action {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand { font: bold 27px Georgia, serif; letter-spacing: -1px; }
+.github { font-size: 15px; font-weight: 600; gap: 7px; padding: 8px 0; }
+.github:hover { text-decoration: underline; }
+.intro { margin: clamp(36px, 6vw, 78px) 0 36px; }
+h1 { font-size: clamp(36px, 5vw, 52px); line-height: 1.25; }
+p { margin-top: 12px; color: #53645b; text-wrap: pretty; }
+.intro p { font-size: clamp(15px, 2vw, 18px); }
+.plane { width: 26%; margin-right: 2%; }
+
+.sites { display: flex; flex-wrap: wrap; gap: 24px; }
+.site {
+  flex: 1 1 360px;
+  overflow: hidden;
+  border: 1px solid #e6ddcc;
+  border-radius: 24px;
+  background: #fcf5e8;
+}
+.site:has(.cover) { flex-basis: 100%; }
+.cover { display: block; width: 100%; }
+.info { padding: clamp(24px, 4vw, 36px); }
+.category {
+  color: #30624d;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  gap: 7px;
+}
+h2 { font-size: 26px; line-height: 1.3; margin-top: 14px; }
+.cover + .info h2 { font-size: clamp(26px, 3.4vw, 38px); }
+.action {
+  margin-top: 30px;
+  gap: 18px;
+  padding: 11px 22px;
+  border-radius: 30px;
+  background: #205441;
+  color: white;
+  font-weight: 600;
+}
+.action::after { content: "→"; font: 22px/1 system-ui; }
+.site:is(:hover, :focus-visible) .action { background: #113729; }
+footer {
+  margin: clamp(48px, 7vw, 90px) 0 28px;
+  border-top: 1px solid #dbe2da;
+  padding-top: 22px;
+  color: #65746c;
+  font-size: 13px;
+}
+
+@media (min-width: 800px) {
+  .site:has(.cover) {
+    display: grid;
+    grid-template-columns: 40% 60%;
+    align-items: center;
+  }
+  .site:has(.cover) .info { padding: 32px 0 32px 13%; }
+  .site:has(.cover) .cover {
+    order: 1;
+    height: 100%;
+    object-fit: cover;
+    mask-image: linear-gradient(to right, transparent, black 16%);
+  }
+}
+@media (max-width: 540px) {
+  header { padding: 18px 0; }
+  .intro { margin-bottom: 24px; }
+  .plane { width: 24%; align-self: flex-start; margin: 4px 0 0; }
+  .action { margin-top: 22px; }
+}
