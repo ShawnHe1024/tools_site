@@ -94,6 +94,15 @@ section { padding: 18px 22px 22px; }
 #url { flex: 1; border-radius: 0 9px 9px 0; margin-left: -1px; }
 #method:focus, #url:focus { position: relative; }
 .address button { margin-left: 12px; width: 108px; font-size: 16px; }
+.request-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+#tabs { border: 0; }
+.curl-actions { gap: 2px; color: var(--green); }
+.curl-actions button { font-size: 13px; }
+.curl-actions svg { width: 16px; height: 16px; }
+#curlStatus:not(:empty) { margin-top: 10px; font-size: 13px; overflow-wrap: anywhere; }
+#curlStatus.error, #curlError { color: #ac3d31; }
+#curlText { height: min(33vh, 280px); }
+#curlDialog { width: min(650px, 94vw); }
 #fields { padding-top: 17px; min-height: 76px; }
 .pair { display: grid; grid-template-columns: 36px 2fr 3fr 36px; border: 1px solid var(--line); }
 .pair:first-child { border-radius: 8px 8px 0 0; }
@@ -150,6 +159,8 @@ dialog .primary { margin: 16px 0 0 auto; }
   #env { flex: 1; max-width: none; }
   #group { padding-inline: 3px; }
   #name { font-size: 16px; }
+  .curl-actions { order: -1; margin-left: auto; }
+  #tabs { width: 100%; }
   .address { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   #url { grid-column: 1 / -1; grid-row: 1; min-width: 100%; margin: 0; }
   #method, #url, .address button { border-radius: 8px; width: 100%; height: 40px; margin: 0; }

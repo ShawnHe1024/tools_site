@@ -1,3 +1,5 @@
+export const browserHeader = /^(cookie|host|content-length|origin|referer|connection|accept-encoding|transfer-encoding|sec-.*|proxy-.*)$/i;
+
 export function buildRequest(draft, variables) {
   const values = new Map();
   for (const { key, value, enabled } of variables) {
@@ -27,7 +29,7 @@ export function buildRequest(draft, variables) {
   if (query) url.search += (url.search ? '&' : '') + query;
   const headers = new Headers();
   for (const [key, value] of pairs(draft.headers)) {
-    if (/^(cookie|host|content-length|origin|referer|connection|accept-encoding|transfer-encoding|sec-.*|proxy-.*)$/i.test(key)) {
+    if (browserHeader.test(key)) {
       throw new Error(key + ' 由浏览器控制，请移除或取消勾选。');
     }
     headers.append(key, value);

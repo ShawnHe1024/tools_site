@@ -1,4 +1,5 @@
 import { buildRequest, sendRequest } from './request.js';
+import { parseCurl, toCurl } from './curl.js';
 
 const $ = id => document.getElementById(id);
 const uid = () => crypto.randomUUID();
@@ -27,6 +28,7 @@ function storageError(message) {
 // Keep large responses out of the object written on each edit. Commit the new
 // history index and its response atomically. Refuse stale writes from other tabs.
 function save(record, remove = []) {
+  $('curlStatus').textContent = '';
   if ($('saved').classList.contains('error')) return;
   const previous = version;
   const next = uid();
@@ -412,6 +414,7 @@ function showResponse(response, message = '', failed = false, entry) {
 }
 
 async function openRequest() {
+  $('curlStatus').textContent = '';
   const item = active();
   for (const field of fields) $(field).value = item[field];
   for (const key of ['params', 'headers', 'form']) renderPairs(key, item[key]);
@@ -431,13 +434,12 @@ async function openRequest() {
 function sending(busy) {
   $('send').hidden = busy;
   $('cancel').hidden = !busy;
-  for (const area of document.querySelectorAll('aside, .environments, .name, #method, #url, #tabs, #fields')) {
+  for (const area of document.querySelectorAll('aside, .environments, .name, #method, #url, .request-tools, #fields')) {
     area.inert = busy;
   }
 }
 
-async function send() {
-  if (controller) return;
+function requestSnapshot() {
   const request = structuredClone(active());
   // Store only enabled request fields in history. Keep the editable draft intact.
   if (['GET', 'HEAD'].includes(request.method)) request.type = 'none';
@@ -448,6 +450,67 @@ async function send() {
   for (const key of ['params', 'headers', 'form']) {
     request[key] = request[key].filter(row => row.enabled && (row.key || row.value));
   }
+  return request;
+}
+
+function curlDialog(command) {
+  const manual = !!command;
+  $('curlTitle').textContent = manual ? '手动复制 cURL' : '导入 cURL';
+  $('curlHelp').textContent = manual
+    ? '浏览器未允许写入剪贴板，请手动复制。命令可能包含令牌等敏感信息。'
+    : '粘贴 Bash 或 Zsh 命令，另存到当前集合。只解析文本，不执行命令。请检查地址、变量和认证信息。';
+  $('curlText').readOnly = manual;
+  $('curlText').value = command;
+  $('curlError').textContent = '';
+  $('confirmCurl').hidden = manual;
+  $('curlDialog').showModal();
+  $('curlText').focus();
+  if (manual) $('curlText').select();
+}
+$('curlDialog').onclose = () => { $('curlText').value = ''; };
+$('importCurl').onclick = () => curlDialog('');
+$('confirmCurl').onclick = () => {
+  let parsed;
+  try {
+    parsed = parseCurl($('curlText').value);
+  } catch (error) {
+    $('curlError').textContent = error.message;
+    return;
+  }
+  $('curlDialog').close();
+  create({ ...newRequest(active().group), ...parsed });
+  const skipped = parsed.headers.filter(h => !h.enabled).length;
+  $('curlStatus').classList.remove('error');
+  $('curlStatus').textContent = skipped
+    ? '已导入。' + skipped + ' 个浏览器控制的请求头已取消勾选，发送和复制时将跳过。'
+    : '已导入为新请求，尚未发送。';
+};
+
+$('copyCurl').onclick = async () => {
+  const status = $('curlStatus');
+  let command;
+  try {
+    command = toCurl(buildRequest(requestSnapshot(), environment().variables));
+  } catch (error) {
+    status.classList.add('error');
+    status.textContent = error.message;
+    return;
+  }
+  status.classList.remove('error');
+  if (!navigator.clipboard) return curlDialog(command);
+  try {
+    await navigator.clipboard.writeText(command);
+    status.textContent = '已复制 cURL。命令可能包含令牌，请勿分享，并留意终端历史。';
+  } catch (error) {
+    if (!(error instanceof DOMException)) throw error;
+    curlDialog(command);
+  }
+};
+
+async function send() {
+  if (controller) return;
+  $('curlStatus').textContent = '';
+  const request = requestSnapshot();
   let target;
   try {
     target = buildRequest(request, environment().variables);
@@ -467,7 +530,7 @@ async function send() {
     if (controller.signal.aborted) {
       showResponse(null, controller.signal.reason === 'timeout' ? '请求超时（30 秒）' : '已取消请求');
     } else {
-      showResponse(null, '未能读取响应。请检查地址、网络、HTTPS 和重定向。CORS 可能拒绝 Origin: null，请勿盲目重试。' + error.message, true);
+      showResponse(null, '未能读取响应。若遇跨域限制，可复制 cURL 到终端执行。请先确认原请求是否已生效。' + error.message, true);
     }
     return;
   } finally {

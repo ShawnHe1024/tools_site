@@ -72,12 +72,23 @@
             </button>
             <button id="cancel" class="danger" hidden>取消</button>
           </div>
-          <div id="tabs" class="tabs">
-            <button data-tab="params">参数<small></small></button>
-            <button data-tab="headers">请求头<small></small></button>
-            <button data-tab="body">请求体<small></small></button>
-            <button data-tab="auth">认证<small></small></button>
+          <div class="request-tools">
+            <div id="tabs" class="tabs">
+              <button data-tab="params">参数<small></small></button>
+              <button data-tab="headers">请求头<small></small></button>
+              <button data-tab="body">请求体<small></small></button>
+              <button data-tab="auth">认证<small></small></button>
+            </div>
+            <div class="row curl-actions">
+              <button id="importCurl" class="plain">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导入 cURL
+              </button>
+              <button id="copyCurl" class="plain" title="包含当前环境变量和认证信息">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>复制 cURL
+              </button>
+            </div>
           </div>
+          <p id="curlStatus" role="status"></p>
           <div id="fields">
             <div id="params"></div>
             <div id="headers" hidden></div>
@@ -127,9 +138,16 @@
       </div>
     </div>
     <footer>
-      跨域请求隐藏本站域名（Origin: null），仍受 CORS 限制。目标接口可见你的 IP。请求、变量和历史（含令牌）以明文保存在此浏览器，请勿在共享设备上填写敏感信息。
+      请求、变量和历史（含令牌）以明文保存在此浏览器，请勿在共享设备上填写敏感信息。
     </footer>
   </main>
+  <dialog id="curlDialog" aria-labelledby="curlTitle">
+    <div class="row"><h2 id="curlTitle">导入 cURL</h2><button class="plain close" aria-label="关闭">×</button></div>
+    <p id="curlHelp"></p>
+    <textarea id="curlText" spellcheck="false" autocomplete="off" aria-label="cURL 命令" placeholder="curl 'https://api.example.com/users' -H 'Accept: application/json'"></textarea>
+    <p class="error" id="curlError" role="alert"></p>
+    <button id="confirmCurl" class="primary">导入为新请求</button>
+  </dialog>
   <dialog id="environment" aria-labelledby="envTitle">
     <div class="row"><h2 id="envTitle">环境变量</h2><button class="plain close" aria-label="关闭">×</button></div>
     <div class="row">
