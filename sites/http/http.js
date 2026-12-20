@@ -1,4 +1,4 @@
-import { buildRequest, readResponse } from './request.js';
+import { buildRequest, sendRequest } from './request.js';
 
 const $ = id => document.getElementById(id);
 const uid = () => crypto.randomUUID();
@@ -460,17 +460,14 @@ async function send() {
   const timeout = setTimeout(() => controller.abort('timeout'), 30000);
   sending(true);
   showResponse(null, '正在发送…');
-  const start = performance.now();
   let response;
   try {
-    const reply = await fetch(target, { signal: controller.signal });
-    response = await readResponse(reply);
-    response.ms = Math.round(performance.now() - start);
+    response = await sendRequest(target, controller.signal);
   } catch (error) {
     if (controller.signal.aborted) {
       showResponse(null, controller.signal.reason === 'timeout' ? '请求超时（30 秒）' : '已取消请求');
     } else {
-      showResponse(null, '未能读取响应。请检查地址、网络、CORS、HTTPS 或重定向。请求可能已经发出。' + error.message, true);
+      showResponse(null, '未能读取响应。请检查地址、网络、HTTPS 和重定向。CORS 可能拒绝 Origin: null，请勿盲目重试。' + error.message, true);
     }
     return;
   } finally {

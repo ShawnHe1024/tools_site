@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src https: http:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
   <title>HTTP 调试 · Shawn</title>
   <link rel="icon" href="../../assets/mark.svg">
   <link rel="stylesheet" href="./http.css">
+  <script defer src="./sender.js"></script>
   <script type="module" src="./http.js"></script>
 </head>
 <body>
@@ -126,7 +127,7 @@
       </div>
     </div>
     <footer>
-      请求由浏览器直连目标地址，跨域接口需允许 CORS。请求、变量和历史（含令牌）以明文保存在此浏览器，请勿在共享设备上填写敏感信息。
+      跨域请求隐藏本站域名（Origin: null），仍受 CORS 限制。目标接口可见你的 IP。请求、变量和历史（含令牌）以明文保存在此浏览器，请勿在共享设备上填写敏感信息。
     </footer>
   </main>
   <dialog id="environment" aria-labelledby="envTitle">

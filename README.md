@@ -74,7 +74,9 @@
 - **本地保存**。请求草稿、集合、环境、历史和上次选中的请求自动保存在当前浏览器的 [IndexedDB](https://developer.mozilla.org/zh-CN/docs/Web/API/IndexedDB_API)。请使用同一浏览器配置和本站 HTTPS 地址。数据不会跨设备同步，清除站点数据或结束隐私浏览会话可能丢失记录。若其他标签页先保存了修改，当前页会提示复制改动后刷新。
 - **敏感数据**。令牌、密码和响应以明文保留在本机，避免在共享设备上使用。删除请求不会删除历史。清理敏感数据时，请同时移除相关请求、变量并清空历史。
 
-浏览器直接访问填写的地址，本站不提供转发服务。请求不携带浏览器 Cookie，不自动跟随重定向，请填写最终地址。浏览器限制部分请求头，HTTPS 页面访问 HTTP 接口也可能被拦截。跨域接口需允许本站来源、请求方法和请求头，详见 [CORS](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/CORS)。浏览器无法读取响应时，请先核实服务端是否收到请求，再决定是否重试。
+**跨域请求隐藏本站域名**。浏览器从隔离页面直连目标接口。跨域请求和 OPTIONS 预检的 [Origin](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Origin) 为 `null`，不发送 `Referer`。隔离失败或被拒绝时，不会改用本站来源重发。本站示例走同源请求。目标仍能看到 IP、认证信息和你填写的请求内容。
+
+仍受 [CORS](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/CORS) 限制。只允许指定网站来源的接口可能无法读取响应。不要为调试把 `null` 加到服务端的可信来源中。请求不携带浏览器 Cookie，不自动跟随重定向，请填写最终地址。HTTPS 页面访问 HTTP 接口也可能被拦截。读取响应失败时，请先核实服务端是否收到请求，再决定是否重试。
 
 ## 新增一个小站
 

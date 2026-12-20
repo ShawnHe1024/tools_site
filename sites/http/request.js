@@ -46,7 +46,8 @@ export function buildRequest(draft, variables) {
   let body;
   if (type !== 'none') {
     if (type === 'form') {
-      body = new URLSearchParams(pairs(draft.form));
+      body = new URLSearchParams(pairs(draft.form)).toString();
+      if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/x-www-form-urlencoded;charset=UTF-8');
     } else {
       body = resolve(draft.payload);
       if (type === 'json') {
@@ -59,33 +60,39 @@ export function buildRequest(draft, variables) {
       }
     }
   }
-  return new Request(url, {
-    method, headers, body, credentials: 'omit', referrerPolicy: 'no-referrer',
-    cache: 'no-store', redirect: 'error'
-  });
+  return { url: url.href, method, headers: [...headers], body };
 }
 
-// Stop reading at the preview limit, including for responses without Content-Length.
-export async function readResponse(response) {
-  const limit = 1024 * 1024;
-  const decoder = new TextDecoder();
-  let text = '', size = 0, truncated = false;
-  if (response.body) {
-    const reader = response.body.getReader();
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const bytes = value.subarray(0, limit - size);
-      text += decoder.decode(bytes, { stream: true });
-      size += bytes.length;
-      if (bytes.length < value.length) {
-        truncated = true;
-        await reader.cancel();
-        break;
-      }
-    }
-    text += decoder.decode();
+// Only same-origin requests may leave the main window. For all other targets
+// wait for a private channel from our sandbox and never retry from this page.
+export async function sendRequest(target, signal) {
+  if (new URL(target.url).origin === location.origin) return fetchResponse(target, signal);
+
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.sandbox = 'allow-scripts';
+  frame.referrerPolicy = 'no-referrer';
+  frame.src = './sender.html';
+  let port;
+  const listeners = new AbortController();
+  try {
+    return await new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { signal: listeners.signal });
+      window.addEventListener('message', event => {
+        if (event.source !== frame.contentWindow || event.origin !== 'null' ||
+            event.data !== 'http-ready' || event.ports.length !== 1 || port) return;
+        port = event.ports[0];
+        port.onmessage = ({ data }) => {
+          if (data.error) reject(new Error(data.error));
+          else resolve(data.response);
+        };
+        port.postMessage(target);
+      }, { signal: listeners.signal });
+      document.body.append(frame);
+    });
+  } finally {
+    listeners.abort();
+    port?.close();
+    frame.remove();
   }
-  const headers = Array.from(response.headers, ([key, value]) => key + ': ' + value).join('\n');
-  return { status: response.status, statusText: response.statusText, headers, text, size, truncated };
 }
