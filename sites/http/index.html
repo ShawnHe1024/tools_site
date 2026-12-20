@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src https: http:; base-uri 'none'; form-action 'none'">
+  <title>HTTP 调试 · Shawn</title>
+  <link rel="icon" href="../../assets/mark.svg">
+  <link rel="stylesheet" href="./http.css">
+  <script type="module" src="./http.js"></script>
+</head>
+<body>
+  <header class="row">
+    <a class="brand" href="../../"><img src="../../assets/mark.svg" width="36" height="36" alt="">Shawn</a>
+    <a href="../../">← 小站导航</a>
+  </header>
+  <main>
+    <div class="title row">
+      <h1>HTTP 调试</h1>
+      <span id="saved" role="status">正在读取本地数据…</span>
+      <div class="row environments">
+        <select id="env" aria-label="当前环境"></select>
+        <button id="manage" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>
+          环境变量
+        </button>
+      </div>
+    </div>
+    <div id="workspace" inert>
+      <aside>
+        <div class="tabs">
+          <button id="collections" aria-pressed="true">集合</button>
+          <button id="history" aria-pressed="false">历史记录</button>
+        </div>
+        <div id="library">
+          <div class="row new">
+            <button id="add">＋ 新建请求</button>
+            <button id="addGroup" title="新建集合" aria-label="新建集合">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M9 13h6m-3-3v6"/></svg>
+            </button>
+          </div>
+          <div id="tree"></div>
+        </div>
+        <div id="logs" hidden>
+          <div class="row"><small>最近 30 次</small><button class="plain danger" id="clear">清空</button></div>
+          <div id="entries"></div>
+        </div>
+      </aside>
+      <div class="editor">
+        <section id="request">
+          <div class="row name">
+            <input id="name" aria-label="请求名称" placeholder="未命名请求" maxlength="100">
+            <select id="group" aria-label="所属集合" title="移动到集合"></select>
+            <button class="plain" id="duplicate" title="复制为新请求" aria-label="复制为新请求">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H3V5q0-2 2-2h10v2"/></svg>
+            </button>
+            <button class="plain danger" id="remove" title="删除请求" aria-label="删除请求">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></svg>
+            </button>
+          </div>
+          <div class="row address">
+            <select id="method" aria-label="请求方法">
+              <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
+              <option>DELETE</option><option>HEAD</option><option>OPTIONS</option>
+            </select>
+            <input id="url" aria-label="请求地址" spellcheck="false" autocomplete="off" placeholder="https://api.example.com 或 {{baseUrl}}/users">
+            <button class="primary" id="send">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7 18-4-7-7-4 18-7ZM10 14 21 3"/></svg>
+              发送
+            </button>
+            <button id="cancel" class="danger" hidden>取消</button>
+          </div>
+          <div id="tabs" class="tabs">
+            <button data-tab="params">参数<small></small></button>
+            <button data-tab="headers">请求头<small></small></button>
+            <button data-tab="body">请求体<small></small></button>
+            <button data-tab="auth">认证<small></small></button>
+          </div>
+          <div id="fields">
+            <div id="params"></div>
+            <div id="headers" hidden></div>
+            <div id="body" hidden>
+              <p id="noBody">GET 和 HEAD 请求不发送请求体。</p>
+              <div id="bodyOptions">
+                <div class="row">
+                  <select id="type" aria-label="请求体格式">
+                    <option value="none">无请求体</option><option value="json">JSON</option>
+                    <option value="text">纯文本</option><option value="form">表单 · x-www-form-urlencoded</option>
+                  </select>
+                </div>
+                <textarea id="payload" spellcheck="false" placeholder="输入请求体，支持 {{变量名}}" aria-label="请求体内容"></textarea>
+                <div id="form"></div>
+              </div>
+            </div>
+            <div id="auth" hidden>
+              <select id="authType" aria-label="认证方式">
+                <option value="none">无需认证</option><option value="bearer">Bearer Token</option><option value="basic">Basic Auth</option>
+              </select>
+              <div id="bearer"><input type="password" id="token" placeholder="Token 或 {{token}}" aria-label="Bearer Token" autocomplete="off"></div>
+              <div id="basic" class="row">
+                <input id="user" placeholder="用户名" aria-label="用户名" autocomplete="off">
+                <input type="password" id="password" placeholder="密码" aria-label="密码" autocomplete="off">
+              </div>
+            </div>
+          </div>
+        </section>
+        <section id="response">
+          <div class="row"><h2>响应</h2><div id="stats" class="row" role="status"></div></div>
+          <small id="origin"></small>
+          <div id="empty">
+            <svg viewBox="0 0 112 48" aria-hidden="true"><path stroke-dasharray="3 5" d="M3 25c16 22 55 14 48-1-8-15-28 6-7 15 12 5 27-2 35-11"/><path fill="#e0efe5" d="m71 14 34-11-10 29-9-10-6 6 2-9Z"/><path d="M82 19 105 3 86 22"/></svg>
+            <p>发送请求后，在这里查看响应</p>
+            <small>快捷发送 ⌘ / Ctrl + Enter</small>
+          </div>
+          <div id="result" hidden>
+            <div class="tabs" id="views">
+              <button data-view="pretty">格式化</button>
+              <button data-view="raw">原文</button>
+              <button data-view="headers">响应头</button>
+              <button id="copy" class="plain">复制</button>
+            </div>
+            <pre id="output" tabindex="0"></pre>
+          </div>
+        </section>
+      </div>
+    </div>
+    <footer>
+      请求由浏览器直连目标地址，跨域接口需允许 CORS。请求、变量和历史（含令牌）以明文保存在此浏览器，请勿在共享设备上填写敏感信息。
+    </footer>
+  </main>
+  <dialog id="environment" aria-labelledby="envTitle">
+    <div class="row"><h2 id="envTitle">环境变量</h2><button class="plain close" aria-label="关闭">×</button></div>
+    <div class="row">
+      <input id="envName" aria-label="环境名称" maxlength="60" placeholder="环境名称">
+      <button id="addEnv">＋ 新建环境</button><button class="plain danger" id="removeEnv">删除</button>
+    </div>
+    <p>在请求中用 {{变量名}} 引用当前环境的值，例如 {{baseUrl}}/users。变量保存在本机，未加密。</p>
+    <div id="variables"></div>
+    <button class="primary close">完成</button>
+  </dialog>
+  <dialog id="collection" aria-labelledby="groupTitle">
+    <div class="row"><h2 id="groupTitle"></h2><button class="plain close" aria-label="关闭">×</button></div>
+    <form id="groupForm">
+      <input id="groupName" aria-label="集合名称" placeholder="集合名称" autofocus required maxlength="60">
+      <div class="row"><button id="removeGroup" type="button" class="plain danger">删除集合</button><button class="primary">确定</button></div>
+    </form>
+  </dialog>
+  <dialog id="record" aria-labelledby="logTitle">
+    <div class="row"><h2 id="logTitle">历史记录</h2><button class="plain close" aria-label="关闭">×</button></div>
+    <p id="summary"></p>
+    <pre id="snapshot" tabindex="0"></pre>
+    <p>另存后可编辑，发送时使用当前环境的变量。</p>
+    <button class="primary" id="restore">另存为新请求</button>
+  </dialog>
+</body>
+</html>

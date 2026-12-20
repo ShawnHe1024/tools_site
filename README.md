@@ -1,6 +1,6 @@
 # Shawn 的小站
 
-[打开导航页](https://tools.hexiangup.com/) · [竹笛指法练习](https://tools.hexiangup.com/dizi.html) · [内容处理](https://tools.hexiangup.com/sites/tools/) · [文件处理](https://tools.hexiangup.com/sites/files/)
+[打开导航页](https://tools.hexiangup.com/) · [竹笛指法练习](https://tools.hexiangup.com/dizi.html) · [内容处理](https://tools.hexiangup.com/sites/tools/) · [文件处理](https://tools.hexiangup.com/sites/files/) · [HTTP 调试](https://tools.hexiangup.com/sites/http/)
 
 这里放自己做的小网站。首页是静态 HTML，每个小站有独立地址，可以直接收藏或分享。修改首页和普通 HTML 页面无需安装依赖。
 
@@ -63,6 +63,18 @@
 - [docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[docx](https://github.com/dolanmiu/docx) 和 [pdf-lib](https://github.com/Hopding/pdf-lib) 使用浏览器构建。[许可说明](./sites/files/vendor/documents.LICENSE.txt)
 - [PDF.js](https://github.com/mozilla/pdf.js) 的脚本、Worker、字符映射、标准字体和解码器来自 `pdfjs-dist`。[许可证及资源](./sites/files/vendor/pdfjs/)
 - [Mediabunny 1.66.8 源码包](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) 包含原始源码，本站采用其中的浏览器发行版。[MPL 2.0](./sites/files/vendor/mediabunny.LICENSE.txt)
+
+## HTTP 调试
+
+[打开 HTTP 调试](https://tools.hexiangup.com/sites/http/)。第一次使用可直接点「发送」，示例会读取[本站的 JSON 文件](./sites/http/example.json)。也可以用 `Ctrl + Enter` 或 `⌘ + Enter` 发送。打开页面、切换请求和查看历史都不会自动发出接口请求。
+
+- **管理请求**。在集合里新建、重命名、移动、复制或删除请求。支持 GET、POST、PUT、PATCH、DELETE、HEAD 和 OPTIONS。参数会追加到地址已有的查询串，取消勾选可暂时停用某一行。
+- **配置环境**。在「环境变量」中添加 `baseUrl` 和 `token`，地址填 `{{baseUrl}}/users`，认证选择 Bearer Token 并填 `{{token}}`。变量在发送时按当前环境替换，也能用于请求头和请求体。另支持 Basic Auth、JSON、纯文本和 URL 编码表单。
+- **查看结果**。显示状态码、耗时、响应体大小、JSON 格式化、UTF-8 原文和浏览器可见的响应头。超过 30 秒会超时，也可以手动取消。每次最多读取并保存响应体的前 1 MiB，超出会标明截断。历史保留最近 30 次收到响应的请求，可查看、另存为新请求或清空。另存后使用当前环境变量。
+- **本地保存**。请求草稿、集合、环境、历史和上次选中的请求自动保存在当前浏览器的 [IndexedDB](https://developer.mozilla.org/zh-CN/docs/Web/API/IndexedDB_API)。请使用同一浏览器配置和本站 HTTPS 地址。数据不会跨设备同步，清除站点数据或结束隐私浏览会话可能丢失记录。若其他标签页先保存了修改，当前页会提示复制改动后刷新。
+- **敏感数据**。令牌、密码和响应以明文保留在本机，避免在共享设备上使用。删除请求不会删除历史。清理敏感数据时，请同时移除相关请求、变量并清空历史。
+
+浏览器直接访问填写的地址，本站不提供转发服务。请求不携带浏览器 Cookie，不自动跟随重定向，请填写最终地址。浏览器限制部分请求头，HTTPS 页面访问 HTTP 接口也可能被拦截。跨域接口需允许本站来源、请求方法和请求头，详见 [CORS](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/CORS)。浏览器无法读取响应时，请先核实服务端是否收到请求，再决定是否重试。
 
 ## 新增一个小站
 

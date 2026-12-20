@@ -71,6 +71,13 @@ footer {
   font-size: 13px;
 }
 
+@media (min-width: 680px) {
+  .sites:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, 1fr); }
+}
+@media (min-width: 1030px) {
+  .sites:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, 1fr); gap: 18px; }
+  .sites:has(> :nth-child(4):last-child) .info { padding: 22px 18px; }
+}
 @media (min-width: 800px) {
   .site:only-child:has(.cover) {
     display: grid;
