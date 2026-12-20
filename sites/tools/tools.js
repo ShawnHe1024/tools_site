@@ -194,6 +194,12 @@ for (const panel of [text, json]) {
     if (!fileInput.accept.split(',').includes(suffix)) {
       return report(panel, '仅支持 ' + fileInput.accept.replace(',', ' 和 ') + ' 文件。', true);
     }
+    if (!file.size) return report(panel, '文件为空，已保留原内容。', true);
+    if (file.size > 20 * 1024 * 1024 || find('.force-large').checked) {
+      report(panel, '');
+      openLarge(panel, file, isJson);
+      return;
+    }
     reader.onload = () => {
       let source;
       try {
@@ -214,12 +220,14 @@ for (const panel of [text, json]) {
     fileInput.value = '';
   };
   panel.ondragover = event => {
+    if (panel.classList.contains('streaming')) return;
     if (event.dataTransfer.types.includes('Files')) panel.classList.add('dragging');
   };
   panel.ondragleave = event => {
     if (!panel.contains(event.relatedTarget)) panel.classList.remove('dragging');
   };
   panel.ondrop = event => {
+    if (panel.classList.contains('streaming')) return;
     panel.classList.remove('dragging');
     if (event.dataTransfer.files.length) openFiles(event.dataTransfer.files);
   };

@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; worker-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>本地工具箱 · Shawn</title>
   <link rel="icon" href="../../assets/mark.svg">
   <link rel="stylesheet" href="./tools.css">
+  <script src="./large.js" defer></script>
   <script src="./tools.js" defer></script>
 </head>
 <body>
@@ -105,7 +106,54 @@
       </div>
       <div class="status">
         <span class="stats"></span>
+        <label><input class="force-large" type="checkbox">大文件模式（超过 20 MiB 自动启用）</label>
         <span role="status"></span>
+      </div>
+    </template>
+
+    <template id="large-file">
+      <div class="large">
+        <div class="toolbar">
+          <strong>大文件模式</strong>
+          <span class="filename"></span>
+          <button class="cancel">取消</button>
+          <button class="leave">返回编辑器</button>
+        </div>
+        <div class="meter">
+          <progress aria-label="文件进度" value="0"></progress>
+          <div class="summary"></div>
+          <div class="notice" role="status"></div>
+        </div>
+        <form class="search" autocomplete="off">
+          <select class="mode" aria-label="筛选方式">
+            <option value="contains">全文包含</option>
+            <option value="field">字段等于</option>
+            <option value="errors">仅错误行</option>
+            <option value="valid">仅有效行</option>
+          </select>
+          <input class="key" placeholder="顶层字段名" aria-label="筛选字段" hidden>
+          <input class="term" placeholder="输入关键词，区分大小写" aria-label="搜索内容">
+          <button class="filter primary">筛选</button>
+          <button class="reset" type="button">重置</button>
+        </form>
+        <div class="pending" hidden>条件已更改，请先点击“筛选”更新结果。</div>
+        <div class="rows"></div>
+        <form class="pager">
+          <button type="button" class="prev">上一页</button>
+          <input class="page" type="number" aria-label="页码" min="1" value="1" required>
+          <span class="pages"></span>
+          <button>跳转</button>
+          <button type="button" class="next">下一页</button>
+        </form>
+        <details class="export">
+          <summary>导出筛选结果与拆分</summary>
+          <form autocomplete="off">
+            <input class="fields" placeholder="提取顶层字段，如 id,name（留空保留原行）" aria-label="提取字段">
+            <input class="split" type="number" min="1" placeholder="每份行数（留空不拆分）" aria-label="每份行数">
+            <button class="save primary">导出到本机</button>
+          </form>
+          <small>导出当前匹配的全部行，不限于当前页。拆分会在所选目录中新建文件夹。</small>
+        </details>
       </div>
     </template>
 

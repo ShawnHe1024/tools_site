@@ -153,3 +153,44 @@ p { margin: 30px 0 0; border-top: 1px solid var(--line); padding-top: 20px; }
   .toolbar { gap: 3px; }
   .toolbar button { padding-inline: 5px; }
 }
+
+.streaming > :not(.large) { display: none; }
+.large { --muted: #476355; }
+.large .toolbar { flex-wrap: wrap; }
+.large .toolbar strong { color: #275f45; }
+.large .filename { min-width: 100px; }
+.meter { padding: 0 var(--pad) 16px; }
+.meter progress { display: block; width: 100%; height: 12px; accent-color: var(--green); }
+.summary, .notice { margin-top: 7px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.summary { color: var(--muted); }
+.large .search { border-top: 1px solid var(--line); }
+.pending { padding: 7px var(--pad); background: #fff7df; color: #79520e; font-size: 14px; }
+.large input { min-width: 0; }
+.large .term, .large .fields { flex: 2; }
+.rows { max-height: 42vh; overflow: auto; }
+.record { border-bottom: 1px solid #edf0ec; font: 14px/1.6 var(--mono); }
+.record summary { display: flex; cursor: pointer; padding: 7px var(--pad); gap: 18px; }
+.record summary:hover, .record[open] { background: #f6f9f5; }
+.record b { flex: 0 0 11ch; color: #567763; text-align: right; font-weight: 500; }
+.record b::after { content: " ▸"; }
+.record[open] b::after { content: " ▾"; }
+.record span { min-width: 0; overflow: hidden; white-space: pre; text-overflow: ellipsis; }
+.record[open] span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.record.invalid, .record.invalid b { color: #a33729; background: #fff6f1; }
+.record.invalid div { overflow-wrap: anywhere; padding: 0 var(--pad) 8px; }
+.pager { justify-content: center; color: var(--muted); font-size: 14px; }
+.pager .page { flex: 0 1 8em; text-align: center; padding-inline: 5px; }
+.export { padding: 15px var(--pad); }
+.export summary { cursor: pointer; font-weight: 600; }
+.export form { background: white; padding-inline: 0; border: none; }
+.export small { font-family: inherit; font-size: 13px; }
+@media (max-width: 660px) {
+  .large form input, .large .term, .large .fields { flex-basis: 100%; }
+  .large form { gap: 6px; }
+  .record b { flex-basis: auto; }
+  .record summary { gap: 10px; }
+  .pager { font-size: 12px; padding-inline: 6px; gap: 4px; }
+  .pager button { padding-inline: 5px; }
+  .pager .page { flex-basis: 5.4em; }
+  .status label { flex-basis: 100%; }
+}
