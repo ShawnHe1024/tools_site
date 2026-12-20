@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>竹笛指法练习</title>
+<meta name="claude:search" content="六孔竹笛（笛子）筒音作5的入门指法教程：一支横放的竹笛图，点音符或直接点音孔就能看到按法、听到声音。可以切换笛子调门（C D E F G A）或吹筒音自动测出调门，切换音色（明亮或柔和）、急吹高八度；有测音准的表盘，可实时听或上传一段录音分析偏高偏低；下方有带简谱的练习曲，按标准速度播放，播放时指法图跟着变。还有零基础吹响步骤和吹不响、杂音、发闷的原因对照，并能判断录音是气声还是干净的音。类似互动指法表、调音器和跟练播放器。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f8f7f2,#0e1712);--ink:light-dark(#18201b,#ecefe9);--mute:light-dark(#5b665e,#a3aea6);--card:light-dark(#ffffff,#16231b);--line:light-dark(#e2e2d8,#26362c);--deep:#1c3a27;--bamboo:#dcbd6f;--red:#d2232a;--hole:light-dark(#18201b,#ecefe9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{line-height:1.1;margin:0}
+h1{font-size:clamp(30px,4.5vw,46px);font-weight:900}
+h2{font-size:clamp(24px,3vw,34px);font-weight:900;margin-bottom:.4em}
+p{margin:.4em 0}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+
+/* hero */
+.hero{background:var(--deep);color:#f4f1e6}
+.hero p.lead{color:#cfd8cf;max-width:62ch}
+.stage{margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:20px;align-items:center}
+@media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr)}}
+#flute svg{width:100%;height:auto;display:block}
+#flute .h{cursor:pointer}
+.now{background:#15301f;border-radius:16px;padding:18px 20px}
+.now .num{font-size:64px;font-weight:900;line-height:1;position:relative;display:inline-block}
+.now .lt{font-size:22px;font-weight:700;color:var(--bamboo);margin-left:10px}
+.now .how{margin-top:10px;color:#e7e4d8}
+.now .tip{margin-top:6px;color:#aebcae;font-size:14px}
+.low,.high{position:relative;display:inline-block}
+.low::after,.high::before{content:"";position:absolute;left:50%;width:.16em;height:.16em;margin-left:-.08em;border-radius:50%;background:currentColor}
+.low::after{bottom:-.12em}.high::before{top:-.1em}
+
+.notes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:18px}
+.notes button{min-height:64px;border-radius:12px;border:2px solid #355a42;background:#22442e;color:#f4f1e6;padding:6px 4px}
+.notes button b{font-size:26px;font-weight:900;display:block;line-height:1.1}
+.notes button small{font-size:13px;color:#c5cfc4}
+.notes button[aria-pressed=true]{background:var(--bamboo);border-color:var(--bamboo);color:#1b241d}
+.notes button[aria-pressed=true] small{color:#3d3a26}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:14px}
+.ctl label{display:flex;gap:8px;align-items:center;font-size:15px}
+select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;padding:0 10px;border:2px solid #355a42;background:#22442e;color:#f4f1e6}
+.sw{min-height:44px;border-radius:22px;padding:0 16px;border:2px solid #355a42;background:#22442e;color:#f4f1e6}
+.sw[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+.play{min-height:48px;border-radius:24px;padding:0 22px;border:0;background:var(--red);color:#fff;font-weight:700;font-size:17px}
+
+/* chart */
+.chart{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
+.chart button{text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px;min-height:44px}
+.chart button:hover{border-color:var(--bamboo)}
+.chart .n{font-size:30px;font-weight:900;line-height:1}
+.chart .n span.l{font-size:15px;color:var(--mute);font-weight:500;margin-left:6px}
+.dots{display:flex;gap:6px;margin:12px 0 8px}
+.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--hole)}
+.dots i.c{background:var(--hole)}
+.dots i.hf{background:linear-gradient(90deg,var(--hole) 50%,transparent 50%)}
+.dots i.gap{margin-left:8px}
+.chart p{font-size:14px;color:var(--mute);margin:0}
+.rule{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px 28px;margin-top:22px}
+.rule div{border-top:3px solid var(--ink);padding-top:10px}
+.rule h3{font-size:18px;margin-bottom:4px}
+.rule p{color:var(--mute);font-size:15px}
+
+/* songs */
+.songs{background:var(--card);border-block:1px solid var(--line)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
+.tabs button{min-height:44px;border-radius:22px;border:2px solid var(--line);background:transparent;color:var(--ink);padding:0 16px}
+.tabs button[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:#fff}
+.player{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:820px){.player{grid-template-columns:minmax(0,1fr)}}
+.desc{color:var(--mute);margin-bottom:12px}
+.jp{font-size:26px;font-weight:700;line-height:2.4;display:flex;flex-wrap:wrap;column-gap:2px;padding:14px 16px;background:var(--bg);border-radius:14px;border:1px solid var(--line)}
+.jp .bar{display:flex;align-items:center;gap:0}
+.jp .bar::after{content:"|";color:var(--mute);font-weight:400;padding:0 10px}
+.jp .t{display:inline-flex;flex-direction:column;align-items:center;min-width:1.3em;padding:0 .12em;border-radius:6px;cursor:pointer}
+.jp .t.u{border-bottom:2px solid currentColor;line-height:1.4;margin-top:4px}
+.jp .t.on{background:var(--red);color:#fff}
+.jp .t.ok{color:#1f8a4c}
+.jp .t.ok.on{color:#fff}
+.side .fb{font-size:18px;font-weight:700;color:var(--bamboo);margin-top:8px;min-height:1.6em}
+.side .fb.good{color:#7fe0a3}
+.jp .d{color:var(--mute);padding:0 .3em}
+.pc{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;margin-top:14px}
+.pc label{display:flex;align-items:center;gap:10px;color:var(--mute)}
+input[type=range]{width:160px;accent-color:var(--red);min-height:44px}
+.side{background:var(--deep);color:#f4f1e6;border-radius:16px;padding:16px}
+.side .big{font-size:44px;font-weight:900;line-height:1}
+.side .big small{font-size:18px;color:var(--bamboo);margin-left:8px;font-weight:700}
+.side p{color:#cfd8cf;font-size:15px}
+#mini svg{width:100%;height:auto;display:block;margin:6px 0}
+
+.foot{color:var(--mute);font-size:14px}
+.tgrid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:14px}
+@media(max-width:820px){.tgrid{grid-template-columns:minmax(0,1fr)}}
+.meter{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.tgt{color:var(--mute)}.tgt b{color:var(--ink);font-size:20px}
+.read{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin:6px 0 14px}
+.read span{font-size:48px;font-weight:900;line-height:1.1}
+.read small{color:var(--mute);font-size:15px}
+.read.ok span{color:#1f8a4c}.read.off span{color:var(--red)}
+.scale{position:relative;height:34px;border-radius:17px;background:linear-gradient(90deg,#f1c9c4,var(--line) 35%,var(--line) 65%,#f1c9c4)}
+.scale .ok{position:absolute;left:35%;width:30%;top:0;bottom:0;background:#7fcf9d;opacity:.8}
+.scale::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--ink);opacity:.4}
+.needle{position:absolute;top:-6px;bottom:-6px;width:6px;margin-left:-3px;border-radius:3px;background:var(--ink);left:50%;transition:left .12s;display:none}
+.ticks{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin-top:6px}
+#tTrace{width:100%;height:120px;display:block;margin-top:14px}
+.tside{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.up{display:inline-flex;align-items:center;min-height:48px;border-radius:24px;padding:0 22px;border:2px solid var(--deep);color:var(--ink);font-weight:700;cursor:pointer}
+:root[data-theme=dark] .up{border-color:#4d7a5c}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#tFile:focus-visible+.up,.up:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.adv{margin:0;padding-left:1.1em;color:var(--mute);font-size:15px}
+.adv b{color:var(--ink)}
+.qual{margin-top:14px}
+.qbar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line)}
+.qbar i{display:block;height:100%}
+.qbar .q1{background:#2f9e5b}.qbar .q2{background:#e0a526}.qbar .q3{background:#b9b9ad}
+.qlab{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--mute);margin-top:6px}
+.qlab b{font-weight:700}.qlab .c1{color:#2f9e5b}.qlab .c2{color:#c88a0c}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;margin:16px 0 24px}
+.steps div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.steps h3{font-size:18px;margin-bottom:6px}
+.steps p{color:var(--mute);font-size:15px;margin:0}
+.steps div.key{background:var(--deep);border-color:var(--deep);color:#f4f1e6}.steps div.key p{color:#cfd8cf}
+.fix{width:100%;border-collapse:collapse;font-size:15px}
+.fix th{text-align:left;color:var(--mute);font-weight:500;border-bottom:2px solid var(--ink);padding:8px 10px 8px 0}
+.fix td{border-bottom:1px solid var(--line);padding:10px 10px 10px 0;vertical-align:top}
+.fix td:first-child{font-weight:700;width:28%}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section class="band hero">
+  <div class="wrap">
+    <h1>六孔竹笛指法练习</h1>
+    <p class="lead">筒音作 5，从低音 5 到中音 4。点下面的音符，或者直接点笛子上的音孔，都能看到怎么按、听到是什么声音。</p>
+
+    <div class="stage">
+      <div id="flute" aria-label="竹笛指法图"></div>
+      <div class="now" aria-live="polite">
+        <div><span class="num" id="nNum">2</span><span class="lt" id="nLt">中音 Re · D</span></div>
+        <div class="how" id="nHow">开 3–6 孔，按住 1、2 孔</div>
+        <div class="tip" id="nTip"></div>
+      </div>
+    </div>
+
+    <div class="notes" id="notes"></div>
+
+    <div class="ctl">
+      <button class="play" id="hear">试听这个音</button>
+      <button class="sw" id="hi" aria-pressed="false">急吹 · 高八度</button>
+      <label>音色
+        <select id="tim">
+          <option value="bright">明亮（梆笛风）</option>
+          <option value="soft">柔和（曲笛风）</option>
+        </select>
+      </label>
+      <label>笛子调门
+        <select id="key">
+          <option value="0">C 调（筒音 G）</option>
+          <option value="2">D 调（筒音 A）</option>
+          <option value="4">E 调（筒音 B）</option>
+          <option value="5">F 调（筒音 C）</option>
+          <option value="7">G 调（筒音 D）</option>
+          <option value="9">A 调（筒音 E）</option>
+        </select>
+      </label>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="start">
+  <div class="wrap">
+    <h2>先吹响：吹不响、有气声是正常的第一关</h2>
+    <p class="desc">几乎每个人刚开始都只能吹出“呼呼”的气声。先别管低音 5，按下面的顺序来，通常几天就能吹出干净的音。</p>
+    <div class="steps">
+      <div><h3>不用笛子，先吹瓶口</h3><p>拿一个空矿泉水瓶，嘴唇放松、嘴角微微往两边拉，中间留一条扁扁的小缝，让气流擦过瓶口边缘，吹出“呜”的一声。能吹响瓶子，就等于找到了口风。</p></div>
+      <div><h3>找吹孔的位置</h3><p>下嘴唇轻轻贴住吹孔的下沿，盖住吹孔大约四分之一到三分之一，气流对准吹孔对面的那条边。吹不响时慢慢把笛子往里、往外转，边转边吹，找到最响的那个角度。</p></div>
+      <div class="key"><h3>从中音 2、3 开始，不要从 5 开始</h3><p>中音 2 只按第 1、2 孔，中音 3 只按第 1 孔，只用左手，最不容易漏气。吹响以后，再按 1 → 低音 7 → 6 → 5 的顺序一次加一个手指。</p></div>
+      <div><h3>低音 5 最后练</h3><p>六个孔要全部按严，气要小、要缓。吹不响多半是漏气：按完抬起手指看看，每个指肚上都应该有一个完整的圆印。</p></div>
+    </div>
+    <div class="scroll"><table class="fix stack">
+      <thead><tr><th>你听到的</th><th>常见原因</th><th>怎么改</th></tr></thead>
+      <tbody>
+        <tr><td>只有“呼呼”的气声</td><td>角度不对，或者嘴唇缝太大、气太散</td><td>慢慢转笛子找角度；嘴唇缝收扁收小，气量减半再试</td></tr>
+        <tr><td>有音，但带“沙沙”的杂音</td><td>气太大，或者有孔没按严</td><td>气放小；一个一个手指检查，用指肚按，不要用指尖</td></tr>
+        <tr><td>声音闷、不亮</td><td>膜贴得太紧或没贴膜，下唇盖住吹孔太多</td><td>重新贴膜，膜上要有均匀的细皱纹；下唇少盖一点吹孔</td></tr>
+        <tr><td>声音发破、发炸</td><td>气太急，或者膜太松</td><td>气放缓；膜皱纹太多就重新贴紧一点</td></tr>
+        <tr><td>想吹低音，却跳成高八度</td><td>气太急</td><td>气再小、再慢，像轻轻哈气</td></tr>
+      </tbody>
+    </table></div>
+    <p class="desc" style="margin-top:12px">吹完可以到下面的“测音准”录一段，页面会告诉你吹出来的是气声、带杂音的音，还是干净的音。</p>
+  </div>
+</section>
+
+<section class="band" style="border-top:1px solid var(--line)">
+  <div class="wrap">
+    <h2>指法规律：从笛尾一个一个往上开孔</h2>
+    <p class="desc">● 按住　○ 放开。音孔从吹孔那头往下数是 1 到 6，左手管 1–3，右手管 4–6。</p>
+    <div class="chart" id="chart"></div>
+    <div class="rule">
+      <div><h3>低音 5 6 7 和中音 1 2 3 4：平吹</h3><p>气息平稳、温和，像对着手心慢慢哈气。低音最容易吹不响，多半是手指没按严，用指肚盖住孔，别用指尖。</p></div>
+      <div><h3>高八度：指法不变，换成急吹</h3><p>嘴唇缝收小一点，气流更细更快，同一个指法就会跳高八度，所以低音 5 6 7 的按法也能吹中音 5 6 7。打开上面的“急吹”按钮听听区别。</p></div>
+      <div><h3>中音 4 是唯一特殊的</h3><p>常用“叉口”：抬起左手食指，中指和无名指按住。也有人用六孔全开再吹低一点，但全开容易偏高，初学先学叉口。</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="tune" style="border-top:1px solid var(--line)">
+  <div class="wrap">
+    <h2>吹响检测和测音准</h2>
+    <p class="desc">先在最上面选一个音，按那个指法吹一个长音（2 秒以上）。页面会先判断吹出来的是气声、带杂音的音，还是干净的音；吹出干净的音后，指针停在绿区里（偏差不超过 15 音分）就算准。</p>
+    <div class="tgrid">
+      <div class="meter">
+        <div class="tgt">目标音：<b id="tTgt"></b></div>
+        <button class="sw" id="tHiOff" hidden style="margin-top:8px;background:var(--red);border-color:var(--red);color:#fff">关掉急吹，改回平吹</button>
+        <div class="read" id="tRead"><span id="tBig">–</span><small id="tSub">还没开始</small></div>
+        <div class="scale"><div class="ok"></div><div class="needle" id="tNeedle"></div></div>
+        <div class="ticks"><span>偏低 50</span><span>准</span><span>偏高 50</span></div>
+        <div class="qual" id="tQual"><div class="qbar"><i class="q3" style="width:100%"></i></div><div class="qlab">声音质量：还没测</div></div>
+        <svg id="tTrace" aria-label="音高随时间变化"></svg>
+      </div>
+      <div class="tside">
+        <button class="sw" id="tRef" style="background:var(--deep);color:#fff;border-color:var(--deep)">先听标准音</button>
+        <button class="sw" id="tCal" style="background:var(--bamboo);color:#1b241d;border-color:var(--bamboo)">测我的笛子是什么调</button>
+        <button class="play" id="tLive">实时测（麦克风）</button>
+        <input type="file" id="tFile" class="vh" accept="audio/*" capture>
+        <label class="up" for="tFile">录一段 / 选录音文件</label>
+        <p class="desc" id="tMsg">如果实时测被浏览器拦住，就用“录一段”：手机上会直接打开录音，录完自动分析。</p>
+        <ul class="adv" id="tAdv">
+          <li><b>偏高</b>：气放缓一点，或把笛子往里转一点点（嘴唇多盖住一点吹孔）。</li>
+          <li><b>偏低</b>：气稍微急一点，或把笛子往外转一点点；低音偏低还常是按孔漏气。</li>
+          <li><b>音不对</b>：先看手指，最常见的是该按的孔没按严。</li>
+          <li><b>每个音都偏高（或偏低）差不多一样多</b>：多半是调门选错了，点“测我的笛子是什么调”。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band songs">
+  <div class="wrap">
+    <h2>练习曲</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="player">
+      <div>
+        <p class="desc" id="sDesc"></p>
+        <div class="jp" id="jp"></div>
+        <div class="pc">
+          <button class="play" id="go">▶ 播放</button>
+          <button class="sw" id="follow" aria-pressed="false">🎤 跟吹（实时听）</button>
+          <span style="color:var(--mute)">标准速度：每分钟 <b id="bpmV">72</b> 拍</span>
+        </div>
+        <p class="desc" id="fMsg" style="margin-top:10px">“跟吹”会打开麦克风听你吹：标红的音吹对了、吹稳了，才会走到下一个音，不赶速度。点简谱里的音可以从那里重新开始。</p>
+      </div>
+      <div class="side">
+        <div class="big" id="sNum">–</div>
+        <div id="mini"></div>
+        <p id="sHow">点“播放”，指法图会跟着曲子走；也可以点简谱里任意一个音单独听。</p>
+        <p class="fb" id="fb" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap foot">
+    <p>声音是用浏览器合成的，但泛音强度、气声比例、气震音和起音速度都按一段真竹笛录音（维基共享资源 “DiZi Chinese Flute Sample”，CC BY-SA 4.0）实测校准过。它仍然不是真笛子的录音，主要用来对音高和熟悉指法。简谱按笛子的筒音作 5 记谱：用 C 调笛时，低音 5 6 7 就是 G A B，中音 1 2 3 4 就是 C D E F。</p>
+  </div>
+</section>
+
+<script type="module">
+{
+const NOTES = [
+  {id:'5d', n:'5', low:true, sol:'Sol', st:0,  h:[1,1,1,1,1,1], how:'六孔全按（筒音）', tip:'最低的音，气要最缓，按不严就会漏气发虚。'},
+  {id:'6d', n:'6', low:true, sol:'La',  st:2,  h:[1,1,1,1,1,0], how:'开第 6 孔，按住 1–5 孔', tip:'只抬右手无名指。'},
+  {id:'7d', n:'7', low:true, sol:'Si',  st:4,  h:[1,1,1,1,0,0], how:'开第 5、6 孔，按住 1–4 孔', tip:'右手中指和无名指一起抬。'},
+  {id:'1',  n:'1', sol:'Do',  st:5,  h:[1,1,1,0,0,0], how:'开 4–6 孔，左手按住 1–3 孔', tip:'右手全部抬起，只剩左手。'},
+  {id:'2',  n:'2', sol:'Re',  st:7,  h:[1,1,0,0,0,0], how:'开 3–6 孔，按住 1、2 孔', tip:'再抬左手无名指。'},
+  {id:'3',  n:'3', sol:'Mi',  st:9,  h:[1,0,0,0,0,0], how:'只按第 1 孔', tip:'只剩左手食指按着。'},
+  {id:'4',  n:'4', sol:'Fa',  st:10, h:[0,1,1,0,0,0], how:'叉口：开第 1 孔，按住第 2、3 孔', tip:'唯一不按顺序开孔的音：食指抬起，中指和无名指按住。'}
+];
+const KEYF = {0:392.00, 2:440.00, 4:493.88, 5:523.25, 7:587.33, 9:659.26};
+const NAMES = ['C','#C','D','#D','E','F','#F','G','#G','A','#A','B'];
+const ROOT = {0:7, 2:9, 4:11, 5:0, 7:2, 9:4}; // 筒音的音名
+const SONGS = [
+  {t:'先吹响', d:'从最容易的中音 3 2 1 开始，只用左手。每个音吹满四拍，先求吹响，再求好听。', bpm:60,
+   bars:['3:4','2:4','1:4','2:4','3:4']},
+  {t:'热身长音', d:'先把低音 5 6 7 吹稳。每个音吹满四拍，气息不要断，也不要越吹越用力。', bpm:66,
+   bars:['5d:4','6d:4','7d:4','7d 6d 5d:2','5d:4']},
+  {t:'音阶上下行', d:'从低音 5 走到中音 4 再回来，3 到 4 换叉口时，食指抬起、中指无名指同时按下。', bpm:72,
+   bars:['5d 6d 7d 1','2 3 4 3','2 1 7d 6d','5d:4']},
+  {t:'玛丽有只小羊羔', d:'只用低音 5 6 7 和中音 2，最适合第一首。', bpm:84,
+   bars:['7d 6d 5d 6d','7d 7d 7d:2','6d 6d 6d:2','7d 2 2:2','7d 6d 5d 6d','7d 7d 7d 7d','6d 6d 7d 6d','5d:4']},
+  {t:'小星星', d:'用到中音 1 2 3，注意 5 跳到 2 时左手手指要一起抬。', bpm:84,
+   bars:['5d 5d 2 2','3 3 2:2','1 1 7d 7d','6d 6d 5d:2','2 2 1 1','7d 7d 6d:2','2 2 1 1','7d 7d 6d:2','5d 5d 2 2','3 3 2:2','1 1 7d 7d','6d 6d 5d:2']},
+  {t:'欢乐颂', d:'贝多芬第九交响曲的主题，这里是前八小节。附点那里要吹得长一点。', bpm:88,
+   bars:['7d 7d 1 2','2 1 7d 6d','5d 5d 6d 7d','7d:1.5 6d:.5 6d:2','7d 7d 1 2','2 1 7d 6d','5d 5d 6d 7d','6d:1.5 5d:.5 5d:2']}
+];
+
+const $ = i => document.getElementById(i);
+const byId = Object.fromEntries(NOTES.map(n => [n.id, n]));
+let S = {note:'2', hi:false, key:0, tim:'bright', song:0, bpm:72, holes:null};
+
+/* ---------- 声音 ---------- */
+let ctx = null, noiseBuf = null, muteUntil = 0; // muteUntil：自己发声期间，跟吹不听麦克风，免得把喇叭声当成你吹的
+function audio(){
+  if(!ctx){
+    ctx = new (window.AudioContext||window.webkitAudioContext)();
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  }
+  if(ctx.state==='suspended') ctx.resume();
+  return ctx;
+}
+/* 音色参数按维基共享资源上的真竹笛录音（DiZi Chinese Flute Sample，CC BY-SA 4.0）测量校准：
+   泛音强度（dB，相对基音）、气声比例、气震音每秒约 6.5 次、音高起伏约 20 音分、音量起伏约 25%、起音约 150 毫秒 */
+const TIMBRE = {
+  bright:{dB:[0,-4,-12,-10,-21,-25,-17,-14,-12,-15,-12,-10,-14,-18], air:.03, vibC:20, vibA:.25, att:.14},
+  soft:  {dB:[0,-8,-16,-18,-28,-32,-28,-28,-30,-34,-34], air:.018, vibC:14, vibA:.15, att:.16}
+};
+const WAVES = {};
+function tone(f, dur, cc, t0){
+  try{
+    if(!noiseBuf) audio();
+    const c = cc || audio(), t = t0 ?? c.currentTime, end = t + dur, T = TIMBRE[S.tim] || TIMBRE.bright;
+    const key = S.tim + (cc ? 'x' : '');
+    if(!WAVES[key] || cc){
+      const amps = [0, ...T.dB.map(d => 10**(d/20))];
+      WAVES[key] = c.createPeriodicWave(new Float32Array(amps.length), Float32Array.from(amps));
+    }
+    if(!cc) muteUntil = Math.max(muteUntil, end + .25);
+    const att = Math.min(T.att, dur*.3), vs = Math.min(.35, dur*.4);
+    const out = c.createGain(); out.connect(c.destination);
+    out.gain.setValueAtTime(0, t);
+    out.gain.setTargetAtTime(.24, t, att/3);
+    out.gain.setValueAtTime(.24, Math.max(t+att, end-.1));
+    out.gain.linearRampToValueAtTime(0, end);
+    /* 气震音：音量和音高一起起伏 */
+    const vib = c.createGain(); vib.gain.value = 1; vib.connect(out);
+    const lfo = c.createOscillator(); lfo.frequency.value = 6.4;
+    const la = c.createGain(), lp = c.createGain();
+    la.gain.setValueAtTime(0, t); la.gain.linearRampToValueAtTime(0, t+vs); la.gain.linearRampToValueAtTime(T.vibA, t+vs+.3);
+    lp.gain.setValueAtTime(0, t); lp.gain.linearRampToValueAtTime(0, t+vs); lp.gain.linearRampToValueAtTime(f*(2**(T.vibC/1200)-1), t+vs+.3);
+    lfo.connect(la).connect(vib.gain); lfo.connect(lp);
+    /* 主音 */
+    const o = c.createOscillator(); o.setPeriodicWave(WAVES[key]);
+    o.frequency.setValueAtTime(f*2**(-20/1200), t); o.frequency.exponentialRampToValueAtTime(f, t+att);
+    lp.connect(o.frequency);
+    const lv = c.createGain(); lv.gain.value = .5;
+    o.connect(lv).connect(vib);
+    o.start(t); o.stop(end+.02); lfo.start(t); lfo.stop(end+.02);
+    /* 气声：宽频的气流声，起音时更强 */
+    const nz = c.createBufferSource(), hp = c.createBiquadFilter(), lpf = c.createBiquadFilter(), ng = c.createGain();
+    nz.buffer = noiseBuf; nz.loop = true; hp.type = 'highpass'; hp.frequency.value = 700; lpf.type = 'lowpass'; lpf.frequency.value = 9000;
+    ng.gain.setValueAtTime(0, t); ng.gain.linearRampToValueAtTime(T.air*1.5, t+att*.6); ng.gain.setTargetAtTime(T.air, t+att*.6, .1);
+    nz.connect(hp).connect(lpf).connect(ng).connect(vib); nz.start(t); nz.stop(end+.02);
+  }catch(e){}
+}
+const freq = (n, hi) => KEYF[S.key] * 2**(n.st/12) * (hi?2:1);
+const letter = n => NAMES[(ROOT[S.key] + n.st) % 12];
+
+/* ---------- 笛子图 ---------- */
+const HX = [395,465,535,660,730,800];
+function flute(h, big){
+  const H = h.map((v,i)=>{
+    const x = HX[i], cls = big?'h':'';
+    const fill = v===1 ? '#1b241d' : '#fbf6e6';
+    const half = v===.5 ? `<path d="M${x} 59 a16 16 0 0 0 0 32 z" fill="#1b241d"/>` : '';
+    return `<g class="${cls}" data-h="${i}" role="${big?'button':'img'}" ${big?'tabindex="0"':''} aria-label="第${i+1}孔 ${v===1?'按住':v===.5?'半孔':'放开'}">
+      <circle cx="${x}" cy="75" r="22" fill="transparent"/>
+      <circle cx="${x}" cy="75" r="16" fill="${fill}" stroke="#5a3d12" stroke-width="3"/>${half}
+      <text x="${x}" y="128" text-anchor="middle" font-size="20" font-weight="700" fill="${big?'#e9e3cc':'currentColor'}">${i+1}</text></g>`;
+  }).join('');
+  const lab = big ? `<text x="465" y="30" text-anchor="middle" font-size="19" fill="#dcbd6f">左手</text>
+    <text x="730" y="30" text-anchor="middle" font-size="19" fill="#dcbd6f">右手</text>
+    <text x="130" y="30" text-anchor="middle" font-size="17" fill="#aebcae">吹孔</text>
+    <text x="218" y="30" text-anchor="middle" font-size="17" fill="#aebcae">膜孔</text>
+    <text x="925" y="30" text-anchor="middle" font-size="17" fill="#aebcae">笛尾</text>` : '';
+  return `<svg viewBox="0 0 1000 ${big?170:140}" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="bb${big?1:0}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ecd393"/><stop offset=".55" stop-color="#d4b061"/><stop offset="1" stop-color="#a98436"/></linearGradient></defs>
+    ${lab}
+    <ellipse cx="500" cy="${big?150:118}" rx="470" ry="7" fill="#000" opacity=".18"/>
+    <rect x="20" y="50" width="960" height="50" rx="25" fill="url(#bb${big?1:0})" stroke="#7a5a1e" stroke-width="2"/>
+    <rect x="40" y="56" width="920" height="6" rx="3" fill="#fff3cf" opacity=".55"/>
+    ${[60,80,300,600,870,890].map(x=>`<rect x="${x}" y="50" width="12" height="50" fill="#3a1f10" opacity=".85"/>`).join('')}
+    <ellipse cx="130" cy="75" rx="15" ry="10" fill="#2a1808"/>
+    <ellipse cx="218" cy="75" rx="12" ry="8" fill="#f3eccf" stroke="#9c7a2e" stroke-width="2"/>
+    <circle cx="925" cy="66" r="5" fill="#2a1808"/><circle cx="925" cy="84" r="5" fill="#2a1808"/>
+    <path d="M965 100 q6 16 0 36 M972 100 q4 18 -2 40 M958 100 q-2 18 4 38" stroke="#d2232a" stroke-width="5" fill="none" stroke-linecap="round"/>
+    ${H}</svg>`;
+}
+const numHTML = (n, hi) => {
+  // 急吹：低音变中音（去掉下点），中音变高音（加上点）
+  if(hi) return n.low ? n.n : `<span class="high">${n.n}</span>`;
+  return n.low ? `<span class="low">${n.n}</span>` : n.n;
+};
+const dots = h => h.map((v,i)=>`<i class="${v===1?'c':v===.5?'hf':''}${i===3?' gap':''}"></i>`).join('');
+
+/* ---------- 主区 ---------- */
+function show(){
+  const n = byId[S.note];
+  const h = S.holes || n.h;
+  $('flute').innerHTML = flute(h, true);
+  const match = NOTES.find(x => x.h.join() === h.join());
+  if(S.holes && !match){
+    $('nNum').innerHTML = '?'; $('nLt').textContent = '';
+    $('nHow').textContent = '这不是筒音作 5 的常用指法';
+    $('nTip').textContent = '除了中音 4 的叉口，其他音都是从笛尾往上依次开孔。';
+  }else{
+    const m = match || n;
+    const reg = S.hi ? (m.low?'中音':'高音') : (m.low?'低音':'中音');
+    $('nNum').innerHTML = numHTML(m, S.hi);
+    $('nLt').textContent = `${reg} ${m.sol} · ${letter(m)}`;
+    $('nHow').textContent = m.how + (S.hi ? '，急吹' : '');
+    $('nTip').textContent = m.tip;
+  }
+  $('notes').innerHTML = NOTES.map(x=>`<button data-n="${x.id}" aria-pressed="${!S.holes && x.id===S.note || (S.holes && match && match.id===x.id)}">
+    <b>${numHTML(x, S.hi)}</b><small>${x.sol} · ${letter(x)}</small></button>`).join('');
+  $('hi').setAttribute('aria-pressed', S.hi);
+  $('key').value = S.key;
+  tTarget();
+  snap();
+}
+function hearNow(){
+  const h = S.holes || byId[S.note].h;
+  const m = NOTES.find(x => x.h.join() === h.join());
+  if(m) tone(freq(m, S.hi), .9);
+}
+$('notes').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  S.note = b.dataset.n; S.holes = null; show(); hearNow();
+});
+function toggleHole(i){
+  const h = (S.holes || byId[S.note].h).slice();
+  h[i] = h[i]===1 ? 0 : 1;
+  S.holes = h;
+  const m = NOTES.find(x => x.h.join() === h.join());
+  if(m){ S.note = m.id; S.holes = null; }
+  show(); hearNow();
+  document.querySelector(`#flute [data-h="${i}"]`)?.focus();
+}
+$('flute').addEventListener('click', e=>{
+  const g = e.target.closest('[data-h]'); if(g) toggleHole(+g.dataset.h);
+});
+$('flute').addEventListener('keydown', e=>{
+  const g = e.target.closest('[data-h]');
+  if(g && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); toggleHole(+g.dataset.h); }
+});
+$('hear').addEventListener('click', hearNow);
+$('hi').addEventListener('click', ()=>{ S.hi = !S.hi; show(); hearNow(); });
+$('tim').addEventListener('change', e=>{ S.tim = e.target.value; snap(); hearNow(); });
+$('key').addEventListener('change', e=>{ S.key = +e.target.value; show(); hearNow(); renderSong(); });
+
+/* ---------- 指法表 ---------- */
+$('chart').innerHTML = NOTES.map(x=>`<button data-n="${x.id}">
+  <div class="n">${numHTML(x,false)}<span class="l">${x.low?'低音':'中音'} ${x.sol}</span></div>
+  <div class="dots">${dots(x.h)}</div><p>${x.how}</p></button>`).join('');
+$('chart').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  S.note = b.dataset.n; S.holes = null; S.hi = false; show(); hearNow();
+  $('flute').scrollIntoView({behavior:'smooth', block:'center'});
+});
+
+/* ---------- 练习曲 ---------- */
+let seq = [], timer = null, pos = -1;
+function parse(song){
+  seq = [];
+  return song.bars.map(bar => '<span class="bar">' + bar.split(' ').map(tok=>{
+    const [id, d] = tok.split(':'); const dur = d ? +d : 1;
+    const n = byId[id], i = seq.length; seq.push({n, dur});
+    const dotted = dur===1.5 ? '<span class="d">·</span>' : '';
+    const dash = dur>=2 ? '<span class="d">–</span>'.repeat(dur-1) : '';
+    return `<span class="t${dur<1?' u':''}" data-i="${i}">${numHTML(n,false)}</span>${dotted}${dash}`;
+  }).join('') + '</span>').join('');
+}
+function renderSong(){
+  const s = SONGS[S.song];
+  $('tabs').innerHTML = SONGS.map((x,i)=>`<button data-s="${i}" aria-pressed="${i===S.song}">${x.t}</button>`).join('');
+  $('sDesc').textContent = s.d;
+  $('jp').innerHTML = parse(s);
+  side(pos>=0 && seq[pos] ? seq[pos].n : null);
+  if(fol) folMark();
+}
+function side(n){
+  $('mini').innerHTML = flute(n ? n.h : [0,0,0,0,0,0], false);
+  if(n){
+    $('sNum').innerHTML = `${numHTML(n,false)}<small>${n.sol} · ${letter(n)}</small>`;
+    $('sHow').textContent = n.how;
+  }
+}
+function mark(i){
+  document.querySelectorAll('#jp .t.on').forEach(e=>e.classList.remove('on'));
+  const el = document.querySelector(`#jp .t[data-i="${i}"]`); if(el) el.classList.add('on');
+}
+function stop(){
+  clearTimeout(timer); timer = null; pos = -1; $('go').textContent = '▶ 播放'; mark(-1);
+}
+function step(){
+  pos++;
+  if(pos >= seq.length){ stop(); return; }
+  const {n, dur} = seq[pos], beat = 60 / S.bpm;
+  tone(freq(n,false), dur*beat*.92); mark(pos); side(n);
+  timer = setTimeout(step, dur*beat*1000);
+}
+$('go').addEventListener('click', ()=>{
+  if(timer){ stop(); return; }
+  stopFollow();
+  audio(); $('go').textContent = '■ 停止'; pos = -1; step();
+});
+$('tabs').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  stop(); stopFollow(); S.song = +b.dataset.s; S.bpm = SONGS[S.song].bpm; $('bpmV').textContent = S.bpm; renderSong(); snap();
+});
+$('jp').addEventListener('click', e=>{
+  const t = e.target.closest('.t'); if(!t) return;
+  const i = +t.dataset.i, {n} = seq[i]; tone(freq(n,false), .7);
+  if(fol){ folGo(i); folMark(); return; }
+  side(n); mark(i);
+});
+
+/* ---------- 测音准 ---------- */
+let trace = [], live = null;
+const tgtNote = () => byId[S.note];
+function tTarget(){
+  const n = tgtNote(), reg = S.hi ? (n.low?'中音':'高音') : (n.low?'低音':'中音');
+  $('tTgt').innerHTML = `${numHTML(n,S.hi)}　${reg} ${n.sol} · ${letter(n)}${S.hi?'（急吹 · 高八度，按钮开着）':''}　${freq(n,S.hi).toFixed(0)} Hz`;
+}
+let Q = {rms:0, clar:0};
+const QTXT = {clean:'干净的音', noisy:'有音，但杂音多', air:'只有气声', quiet:'声音太小'};
+const QTIP = {noisy:'气放小一点、嘴唇缝收扁；再检查手指有没有按严。', air:'还没吹出音：慢慢往里、往外转笛子找角度，嘴唇缝收小，气量减半。', quiet:'没听到声音，靠近一点再吹。'};
+const qual = () => Q.rms < .01 ? 'quiet' : Q.clar >= .8 ? 'clean' : Q.clar >= .45 ? 'noisy' : 'air';
+function yin(b, sr){
+  let r = 0; for(let i=0;i<b.length;i++) r += b[i]*b[i];
+  Q = {rms:Math.sqrt(r/b.length), clar:0};
+  if(Q.rms < .01) return 0;
+  const W = b.length>>1, lo = Math.floor(sr/2400), hi = Math.min(W-1, Math.ceil(sr/250));
+  const d = new Float32Array(hi+2); let run = 0;
+  for(let t=1;t<=hi+1;t++){
+    let s = 0; for(let i=0;i<W;i++){ const x = b[i]-b[i+t]; s += x*x; }
+    run += s; d[t] = run ? s*t/run : 1;
+  }
+  let mn = 1; for(let t=lo;t<=hi;t++) if(d[t] < mn) mn = d[t];
+  Q.clar = Math.max(0, 1 - mn);
+  for(let t=lo;t<=hi;t++){
+    if(d[t] < .2){
+      while(t+1<=hi && d[t+1] < d[t]) t++;
+      const a = d[t-1], c = d[t+1] ?? d[t], m = a + c - 2*d[t];
+      const tt = m ? t + (a - c)/(2*m) : t;
+      return sr/tt;
+    }
+  }
+  return 0;
+}
+const cents = (f, g) => 1200*Math.log2(f/g);
+function nearest(f){
+  let best = null;
+  for(const m of NOTES) for(const h of [false,true]){
+    const cc = cents(f, freq(m,h));
+    if(!best || Math.abs(cc) < Math.abs(best.cc)) best = {m,h,cc};
+  }
+  return best;
+}
+function judge(f){
+  const n = tgtNote(), g = freq(n,S.hi), c = cents(f,g);
+  if(Math.abs(c) <= 60) return {c, msg:''};
+  const best = nearest(f);
+  if(best.m.id === n.id){
+    if(S.hi && !best.h) return {c:null, hiOn:true, msg:'你开着“急吹 · 高八度”，目标是高八度的音。平吹练习请把它关掉。'};
+    return {c:null, msg:`音名对了，但${best.h?'高':'低'}了一个八度：${best.h?'气放缓，别急吹':'气要急一点、嘴唇缝收小'}`};
+  }
+  if(Math.abs(best.cc) <= 60) return {c:null, msg:`听起来像 ${best.m.n}（${best.m.sol} · ${letter(best.m)}），检查一下手指按法`};
+  return {c:null, msg:`差得比较远（${f.toFixed(0)} Hz），先听一下标准音`};
+}
+function showPitch(f, stable){
+  const rd = $('tRead'), nd = $('tNeedle');
+  if(!f){ return; }
+  const j = judge(f);
+  if(j.c === null){
+    rd.className = 'read off'; $('tBig').textContent = j.hiOn ? '低了一个八度' : '音不对'; $('tSub').textContent = j.msg; nd.style.display = 'none';
+    $('tHiOff').hidden = !j.hiOn;
+    return;
+  }
+  $('tHiOff').hidden = true;
+  const c = Math.round(j.c), ok = Math.abs(c) <= 15;
+  rd.className = 'read ' + (ok ? 'ok' : 'off');
+  $('tBig').textContent = ok ? '准' : (c > 0 ? `偏高 ${c}` : `偏低 ${-c}`);
+  $('tSub').textContent = `${f.toFixed(1)} Hz · 偏差 ${c>0?'+':''}${c} 音分` + (stable!=null ? ` · 稳定度 ${stable<8?'很稳':stable<20?'还行':'晃得厉害'}（±${stable.toFixed(0)}）` : '');
+  nd.style.display = 'block'; nd.style.left = (50 + Math.max(-50, Math.min(50, c))) + '%';
+}
+function drawTrace(){
+  const svg = $('tTrace'), w = svg.clientWidth || 600, h = 120, y = c => h/2 - Math.max(-50,Math.min(50,c))/50*(h/2-6);
+  const n = trace.length, x = i => n<2 ? 0 : i/(n-1)*w;
+  let path = '', pen = false;
+  trace.forEach((c,i)=>{ if(c==null){ pen=false; return; } path += (pen?'L':'M') + x(i).toFixed(1) + ' ' + y(c).toFixed(1) + ' '; pen = true; });
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.innerHTML = `<rect x="0" y="${y(15)}" width="${w}" height="${y(-15)-y(15)}" fill="#7fcf9d" opacity=".35"/>
+    <line x1="0" x2="${w}" y1="${h/2}" y2="${h/2}" stroke="currentColor" opacity=".3"/>
+    <text x="4" y="14" font-size="12" fill="currentColor" opacity=".6">高</text><text x="4" y="${h-4}" font-size="12" fill="currentColor" opacity=".6">低</text>
+    <path d="${path}" fill="none" stroke="#d2232a" stroke-width="2.5" stroke-linejoin="round"/>`;
+}
+const tro = new ResizeObserver(drawTrace); tro.observe($('tTrace'));
+function qbar(cnt){
+  const tot = cnt.clean + cnt.noisy + cnt.air || 1, pc = k => Math.round(cnt[k]/tot*100);
+  $('tQual').innerHTML = `<div class="qbar"><i class="q1" style="width:${pc('clean')}%"></i><i class="q2" style="width:${pc('noisy')}%"></i><i class="q3" style="width:${pc('air')}%"></i></div>
+    <div class="qlab"><span><b class="c1">干净 ${pc('clean')}%</b></span><span><b class="c2">有杂音 ${pc('noisy')}%</b></span><span><b>只有气声 ${pc('air')}%</b></span></div>`;
+}
+function showQual(k){
+  const rd = $('tRead');
+  rd.className = 'read off'; $('tBig').textContent = QTXT[k]; $('tSub').textContent = QTIP[k] || ''; $('tNeedle').style.display = 'none';
+}
+const median = a => { const b = a.slice().sort((p,q)=>p-q); return b[b.length>>1]; };
+function traceVal(f){ if(!f) return null; const j = judge(f); return j.c===null ? null : j.c; }
+
+let micStream = null;
+/* 同一次打开页面只申请一次麦克风，停止时不关闭，下次直接复用（测音准和跟吹共用） */
+async function getMic(){
+  if(!micStream || micStream.getAudioTracks().every(t => t.readyState === 'ended'))
+    micStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+  return micStream;
+}
+async function startLive(){
+  if(live){ stopLive(); return; }
+  try{
+    stopFollow();
+    const c = audio(), stream = await getMic();
+    const src = c.createMediaStreamSource(stream), an = c.createAnalyser(); an.fftSize = 2048; src.connect(an);
+    const buf = new Float32Array(an.fftSize), recent = [], ql = [];
+    live = {src, raf:0}; trace = []; $('tLive').textContent = '■ 停止';
+    $('tMsg').textContent = '正在听……吹一个长音。';
+    const loop = () => {
+      an.getFloatTimeDomainData(buf);
+      const f = yin(buf, c.sampleRate), k = qual();
+      ql.push(k); if(ql.length>90) ql.shift();
+      if(f){ recent.push(f); if(recent.length>5) recent.shift(); } else recent.length = 0;
+      const fm = recent.length>=3 ? median(recent) : 0;
+      trace.push(traceVal(fm)); if(trace.length>240) trace.shift();
+      const cnt = {clean:0, noisy:0, air:0}; ql.forEach(x=>{ if(x in cnt) cnt[x]++; }); qbar(cnt);
+      const last = ql.slice(-12), lk = ['air','noisy','quiet'].find(x => last.filter(y=>y===x).length >= 8);
+      if(calib && fm && k !== 'air'){
+        calBuf.push(fm); if(calBuf.length > 45) calBuf.shift();
+        $('tMsg').textContent = '测调门中……保持这个长音。';
+        if(calBuf.length === 45){ const m = median(calBuf); if(calBuf.every(x => Math.abs(cents(x,m)) < 35)) calFinish(m); }
+      }
+      else if(fm && k !== 'air') showPitch(fm, null); else if(lk) showQual(lk);
+      drawTrace();
+      live.raf = requestAnimationFrame(loop);
+    };
+    loop();
+  }catch(e){
+    live = null;
+    $('tMsg').textContent = '这里不能直接用麦克风（浏览器拦住了）。请点“录一段 / 选录音文件”：录 2–5 秒的长音，上传后自动分析。';
+  }
+}
+function stopLive(){
+  if(!live) return;
+  cancelAnimationFrame(live.raf); live.src.disconnect(); live = null;
+  $('tLive').textContent = '实时测（麦克风）'; $('tMsg').textContent = '已停止。';
+}
+let calib = false, calBuf = [];
+const KNAME = {0:'C 调（筒音 G）', 2:'D 调（筒音 A）', 4:'E 调（筒音 B）', 5:'F 调（筒音 C）', 7:'G 调（筒音 D）', 9:'A 调（筒音 E）'};
+function calFinish(f){
+  calib = false; calBuf = [];
+  let best = null;
+  for(const k of Object.keys(KEYF)){
+    let c = cents(f, KEYF[k]); const o = Math.round(c/1200); c -= o*1200;
+    if(!best || Math.abs(c) < Math.abs(best.c)) best = {k:+k, c, o};
+  }
+  $('tCal').textContent = '测我的笛子是什么调';
+  if(Math.abs(best.c) > 70){
+    $('tMsg').textContent = `测到 ${f.toFixed(0)} Hz，不像常见调门的筒音。确认六个孔都按严了、是平吹不是急吹，再测一次。`;
+    return;
+  }
+  S.key = best.k; S.note = '5d'; S.hi = false; S.holes = null; show(); renderSong();
+  const c = Math.round(best.c);
+  $('tMsg').textContent = `你的笛子像是 ${KNAME[best.k]}：测得 ${f.toFixed(0)} Hz，` +
+    (Math.abs(c) <= 15 ? '筒音很准。' : `比标准${c>0?'高':'低'} ${Math.abs(c)} 音分${Math.abs(c)>30?'（笛子本身的调音或吹法造成，属于常见范围）':''}。`) +
+    (best.o > 0 ? '注意：你吹出了高八度，筒音要平吹、气放缓。' : '') + '已经自动切换到这个调。';
+}
+$('tCal').addEventListener('click', ()=>{
+  calib = !calib; calBuf = [];
+  $('tCal').textContent = calib ? '取消测调门' : '测我的笛子是什么调';
+  $('tMsg').textContent = calib ? '六个孔全部按住，平吹一个长音（3 秒左右）。点“实时测”边吹边测，或点“录一段”录下来。' : '已取消。';
+});
+$('tLive').addEventListener('click', startLive);
+$('tHiOff').addEventListener('click', ()=>{ S.hi = false; show(); $('tHiOff').hidden = true; $('tBig').textContent = '–'; $('tSub').textContent = '已改回平吹，接着吹吧。'; });
+$('tRef').addEventListener('click', ()=> tone(freq(tgtNote(),S.hi), 1.6));
+$('tFile').addEventListener('change', async e=>{
+  const file = e.target.files[0]; e.target.value = ''; if(!file) return;
+  stopLive(); $('tMsg').textContent = '分析中……';
+  try{
+    const c = audio(), ab = await c.decodeAudioData(await file.arrayBuffer());
+    const d = ab.getChannelData(0), sr = ab.sampleRate, N = 2048, hop = 1024, fs = [];
+    const cnt = {clean:0, noisy:0, air:0, quiet:0};
+    for(let i=0;i+N<=d.length && fs.length<2000;i+=hop){
+      const f = yin(d.subarray(i,i+N), sr), k = qual(); cnt[k]++;
+      fs.push(k === 'air' ? 0 : f);
+    }
+    trace = fs.map(traceVal); drawTrace(); qbar(cnt);
+    const loud = cnt.clean + cnt.noisy + cnt.air;
+    const ok = fs.filter(f=>f>0);
+    if(loud < 8){ showQual('quiet'); $('tMsg').textContent = '录音里几乎没有声音。靠近一点，再录一个 2 秒以上的长音。'; return; }
+    if(ok.length < 8 || cnt.clean < loud*.25){
+      showQual(cnt.air >= cnt.noisy ? 'air' : 'noisy');
+      $('tMsg').textContent = `录音 ${(d.length/sr).toFixed(1)} 秒，干净的音只占 ${Math.round(cnt.clean/loud*100)}%，先把音吹响再测音准。看上面“先吹响”那一节的对照表。`;
+      return;
+    }
+    const core = ok.slice(Math.floor(ok.length*.15), Math.ceil(ok.length*.85));
+    const fm = median(core);
+    if(calib){ calFinish(fm); return; }
+    const j = judge(fm);
+    let spread = null;
+    if(j.c !== null){
+      const cs = core.map(f=>cents(f,fm)).map(Math.abs);
+      spread = median(cs)*1.5;
+    }
+    showPitch(fm, spread);
+    $('tMsg').textContent = `分析了 ${(d.length/sr).toFixed(1)} 秒的录音。下面的红线是整段音高的走势，越平越稳。`;
+  }catch(err){
+    $('tMsg').textContent = '这个文件读不了，换成常见的录音格式（m4a、mp3、wav）再试。';
+  }
+});
+
+/* ---------- 跟吹：麦克风实时听，吹对并吹稳了才走下一个音 ---------- */
+let fol = null;
+const HOLD_MS = 220, GAP_MS = 60;
+const nName = n => `${n.low?'低音':'中音'} ${n.n}（${n.sol}）`;
+function fb(txt, good){ $('fb').textContent = txt; $('fb').className = 'fb' + (good ? ' good' : ''); }
+function folMark(){
+  document.querySelectorAll('#jp .t').forEach(e => e.classList.toggle('ok', +e.dataset.i < fol.i));
+  mark(fol.i);
+}
+function folGo(i){
+  const prev = seq[i-1];
+  fol.i = i; fol.hold = 0; fol.sameT = 0;
+  /* 连着两个一样的音：中间要断一下气（吐音），或者把前一个音吹满一拍，才算下一个 */
+  fol.free = !(prev && prev.n.id === seq[i].n.id && i === fol.prevOk + 1);
+  side(seq[i].n); fb(`吹：${nName(seq[i].n)}`);
+}
+async function startFollow(){
+  if(fol){ stopFollow(); return; }
+  stop(); stopLive();
+  try{
+    const c = audio(), stream = await getMic();
+    const src = c.createMediaStreamSource(stream), an = c.createAnalyser(); an.fftSize = 2048; src.connect(an);
+    fol = {src, an, buf:new Float32Array(an.fftSize), raf:0, recent:[], gapT:0, last:performance.now(), t0:performance.now(), prevOk:-2, i:0};
+    $('follow').textContent = '■ 停止跟吹'; $('follow').setAttribute('aria-pressed', 'true');
+    $('fMsg').textContent = '正在听……按标红的音吹，吹对了会变绿，自动走到下一个。';
+    folGo(0); folMark();
+    fol.raf = requestAnimationFrame(folLoop);
+  }catch(e){
+    fol = null;
+    $('fMsg').textContent = '麦克风被浏览器拦住了。点地址栏左边的图标，把“麦克风”改成允许，再刷新页面。';
+  }
+}
+function stopFollow(msg){
+  if(!fol) return;
+  cancelAnimationFrame(fol.raf); fol.src.disconnect(); fol = null;
+  $('follow').textContent = '🎤 跟吹（实时听）'; $('follow').setAttribute('aria-pressed', 'false');
+  $('fMsg').textContent = msg || '已停止跟吹。';
+  if(!msg){ fb(''); mark(-1); document.querySelectorAll('#jp .t.ok').forEach(e => e.classList.remove('ok')); }
+}
+function folLoop(now){
+  const f = fol, c = ctx, dt = Math.min(100, now - f.last); f.last = now;
+  f.raf = requestAnimationFrame(folLoop);
+  f.an.getFloatTimeDomainData(f.buf);
+  if(c.currentTime < muteUntil){ f.recent.length = 0; f.hold = 0; return; }
+  const hz = yin(f.buf, c.sampleRate), k = qual();
+  if(hz && k !== 'air'){ f.recent.push(hz); if(f.recent.length > 5) f.recent.shift(); } else f.recent.length = 0;
+  const fm = f.recent.length >= 3 ? median(f.recent) : 0;
+  const {n} = seq[f.i];
+  if(!fm){
+    f.hold = 0; f.gapT += dt;
+    if(f.gapT > GAP_MS) f.free = true;
+    if(k === 'air' && f.gapT > 400) fb(`只有气声，还没吹出音。吹：${nName(n)}`);
+    return;
+  }
+  f.gapT = 0;
+  const cc = cents(fm, freq(n,false));
+  if(Math.abs(cc) > 50){
+    f.hold = 0;
+    const b = nearest(fm), prev = f.prevOk === f.i - 1 && seq[f.prevOk];
+    if(prev && !b.h && b.m.id === prev.n.id && Math.abs(b.cc) <= 50) fb(`✓ 下一个：${nName(n)}`, true);
+    else if(b.m.id === n.id) fb(b.h ? '高了一个八度：气放缓，别急吹' : '低了一个八度：气稍微急一点');
+    else if(Math.abs(b.cc) <= 50) fb(`听到的是 ${b.h && b.m.low ? '中音 '+b.m.n : nName(b.m)}，应该吹 ${n.n}：看看右边的指法`);
+    else fb(`音不准（${fm.toFixed(0)} Hz），先点这个音听一下`);
+    return;
+  }
+  if(!f.free){
+    f.sameT += dt;
+    if(f.sameT >= 60000 / S.bpm) f.free = true; else return;
+  }
+  f.hold += dt;
+  const c2 = Math.round(cc);
+  fb(`✓ ${n.n} 对了${Math.abs(c2) > 15 ? `（${c2 > 0 ? '偏高' : '偏低'} ${Math.abs(c2)}）` : ''}`, true);
+  if(f.hold >= HOLD_MS){
+    f.prevOk = f.i;
+    if(f.i + 1 >= seq.length){
+      f.i = seq.length; folMark(); mark(-1);
+      const sec = Math.round((now - f.t0) / 1000);
+      fb('🎉 吹完了！', true);
+      stopFollow(`整首吹完了，用了 ${sec} 秒。再点“跟吹”可以从头再来一遍。`);
+      return;
+    }
+    folGo(f.i + 1); folMark();
+  }
+}
+$('follow').addEventListener('click', startFollow);
+
+/* ---------- 刷新后保留状态 ---------- */
+function snap(){ window.claude?.hot?.snapshot?.(()=>({note:S.note, hi:S.hi, tim:S.tim, key:S.key, song:S.song, bpm:S.bpm})); }
+function start(d){
+  if(d && byId[d.note]) S.note = d.note;
+  if(d && typeof d.hi==='boolean') S.hi = d.hi;
+  if(d && KEYF[d.key]) S.key = d.key;
+  if(d && TIMBRE[d.tim]) S.tim = d.tim;
+  $('tim').value = S.tim;
+  if(d && SONGS[d.song]) S.song = d.song;
+  S.bpm = SONGS[S.song].bpm; $('bpmV').textContent = S.bpm;
+  show(); renderSong();
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
