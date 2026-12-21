@@ -1,5 +1,5 @@
 import { processImage } from './images.js';
-import { memoryLimit } from './video.js';
+import { memoryLimit } from './video.js?v=2';
 
 const labels = {
   title: '标题', author: '作者', description: '描述', subject: '主题', keywords: '关键词',
@@ -19,7 +19,7 @@ export async function readMetadata(file, signal) {
   }
 
   const handler = await (image ? import('./metadata-image.js')
-    : video ? import('./metadata-video.js') : import('./metadata-document.js'));
+    : video ? import('./metadata-video.js?v=2') : import('./metadata-document.js?v=2'));
   signal.throwIfAborted();
   const meta = await handler.extract(file, { signal });
   const large = video && file.size > memoryLimit;

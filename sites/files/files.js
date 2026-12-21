@@ -1,6 +1,6 @@
 import { processImage, joinImages, imagesToPdf } from './images.js';
-import { compressVideo, memoryLimit } from './video.js';
-import { readMetadata, showMetadata } from './metadata.js';
+import { compressVideo, memoryLimit } from './video.js?v=2';
+import { readMetadata, showMetadata } from './metadata.js?v=2';
 
 if (location.origin === 'http://tools.hexiangup.com') location.replace(location.href.replace(/^http:/, 'https:'));
 

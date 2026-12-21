@@ -25,7 +25,7 @@ export async function runVideo(request, { signal, progress, saving }, saveOption
   }
   signal.throwIfAborted();
   const start = performance.now();
-  const worker = new Worker(new URL('./video-worker.js', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./video-worker.js?v=2', import.meta.url), { type: 'module' });
   const cancel = () => worker.postMessage({ type: 'cancel' });
   signal.addEventListener('abort', cancel);
   try {

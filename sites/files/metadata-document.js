@@ -29,7 +29,7 @@ const pdfKeys = {
 };
 
 async function pdfProperties(file, fields, options) {
-  const { PDFDocument, PDFName, PDFRef, PDFDict, PDFArray, PDFRawStream } = await import('./vendor/pdf-lib.js');
+  const { PDFDocument, PDFName, PDFRef, PDFDict, PDFArray, PDFRawStream } = await import('./vendor/pdf-lib.js?v=2');
   const key = PDFName.of;
   let pdf;
   try {

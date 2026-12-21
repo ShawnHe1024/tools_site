@@ -1,4 +1,4 @@
-import { runVideo } from './video.js';
+import { runVideo } from './video.js?v=2';
 
 export async function extract(file, options = { signal: new AbortController().signal }) {
   const { output } = await runVideo({ type: 'extract', file }, options);
