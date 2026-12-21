@@ -36,14 +36,28 @@
 | [图片压缩](https://tools.hexiangup.com/sites/files/#image) | 可限制长边并选择 WebP、JPEG 或 PNG。JPEG 透明区域填白，PNG 可用缩小尺寸来减小体积。 |
 | [视频压缩](https://tools.hexiangup.com/sites/files/#video) | 读取浏览器能解码的 MP4、M4V、MOV、WebM、MKV，输出 MP4（H.264 / AAC）。可选 480p、720p、1080p 高度上限。超过 500 MiB 自动启用分块写盘，详见下方说明。字幕等附加轨道可能丢失。 |
 | [PDF 压缩](https://tools.hexiangup.com/sites/files/#pdf) | 优先压缩支持的内嵌 RGB 图片并保留文字。若压缩效果不佳，可用整页图片模式，代价是丢失文字层、链接和表单等交互功能。重新保存可能使数字签名失效，请保留原件。 |
-| [清除图片元信息](https://tools.hexiangup.com/sites/files/#clean) | 根据显示方向重新绘制像素，不带原文件的 EXIF、GPS、XMP、作者等字段。默认输出 `clean.png`，可能比原图大。画面里的信息仍然存在。 |
 | [图片拼接](https://tools.hexiangup.com/sites/files/#join) | 多选图片，调整顺序，纵向等宽或横向等高拼接，可设置白色间距。 |
 | [图片裁剪](https://tools.hexiangup.com/sites/files/#crop) | 在原图上拖选，或输入像素位置和尺寸。 |
 | [图片转 PDF](https://tools.hexiangup.com/sites/files/#images-pdf) | 调整页序后按图片大小或 A4 导出，一图一页。图片使用白底 JPEG。 |
+| [元信息处理](https://tools.hexiangup.com/sites/files/#metadata) | 拖入文件自动提取，支持导出原始 JSON、修改字段或清除元信息后另存。旧的 `#clean` 链接会跳转到这里。 |
 
-图片支持静态 JPG、PNG、WebP 和浏览器可解码的 AVIF。动画只会保留静态画面。压缩请比较实际体积和质量，已经高度压缩的文件可能不会变小。
+图片压缩、拼接、裁剪和转 PDF 支持静态 JPG、PNG、WebP 和浏览器可解码的 AVIF，动画只会保留静态画面。压缩请比较实际体积和质量，已经高度压缩的文件可能不会变小。
 
 为降低内存耗尽风险，页面限制 DOCX 30 MiB、PDF 100 MiB、单图操作 50 MiB，拼接和图片转 PDF 每批共 100 MiB。图片输出画布限制为长边 16384 像素、总计 3200 万像素。实际可处理大小还受设备、页数和图片解码尺寸影响。
+
+### 元信息处理
+
+每次选择一个文件。展开「查看原始元信息」检查提取结果。「导出 JSON」保存原文件的属性，可能包含作者、时间和定位，分享前请检查。修改字段后点击「写入元信息」，或直接点击「清除元信息」生成不带原文件名的副本。两种操作都从所选原件开始。要检查副本，可将下载的文件重新拖入页面。
+
+| 文件 | 可设置的字段 | 清除范围及限制 |
+| --- | --- | --- |
+| JPG / JPEG、PNG、WebP | XMP 标题、作者、描述、关键词、版权。设置时保留原 EXIF 等信息。 | 清除常见的 EXIF、GPS、IPTC、XMP 和文字注释，保留必要的方向、色彩信息及原始画面。不同查看器对方向标签的处理可能有差异。 |
+| AVIF | 与上方图片相同 | 写入或清除时按显示方向转换为静态 PNG。 |
+| MP4、M4V、MOV、WebM、MKV | 标题、作者、描述、备注 | 重新封装并复制音视频流，清除容器标签和轨道名称。语言、编码器等技术信息可能保留。两种操作都可能丢失字幕、章节、附件和自定义标签。超过 500 MiB 需用桌面 Chrome 或 Edge 另选新文件分块写入。 |
+| PDF | 标题、作者、主题、关键词、创建程序、PDF 生成程序 | 清除文档级 Info、XMP 和文档 ID。设置时写入 Info 并移除旧 XMP。 |
+| DOCX、XLSX、PPTX | 标题、作者、主题、描述、关键词 | 清除核心、扩展和自定义属性及文档缩略图。设置仅修改核心属性。 |
+
+图片上限 50 MiB，PDF 100 MiB，Office 文档 30 MiB。超出相应限制的文件及其他格式只提取文件名、类型、大小和修改时间。请使用未加密文档，检测到数字签名时仅可提取。清除不会移除画面或正文中的信息，也不会清理批注、修订、内嵌对象或媒体流中的内容。
 
 ### 大视频压缩
 
@@ -60,7 +74,8 @@
 
 仓库已包含 [静态依赖](./sites/files/vendor/)，普通开发和发布无需安装 Node.js。只有升级依赖时才需要在 [scripts/files](./scripts/files/) 中用 Node.js 24 执行 `npm ci --ignore-scripts` 和 `npm run build`。依赖变更后一起提交锁文件、静态文件和许可证。不要提交 `node_modules/`。
 
-- [docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[docx](https://github.com/dolanmiu/docx) 和 [pdf-lib](https://github.com/Hopding/pdf-lib) 使用浏览器构建。[许可说明](./sites/files/vendor/documents.LICENSE.txt)
+- [docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[docx](https://github.com/dolanmiu/docx)、[JSZip](https://github.com/Stuk/jszip) 和 [pdf-lib](https://github.com/Hopding/pdf-lib) 使用浏览器构建。[许可说明](./sites/files/vendor/documents.LICENSE.txt)
+- [ExifReader 4.58.0 源码包](https://registry.npmjs.org/exifreader/-/exifreader-4.58.0.tgz) 用于读取图片元信息。[MPL 2.0](./sites/files/vendor/exifreader.LICENSE.txt)
 - [PDF.js](https://github.com/mozilla/pdf.js) 的脚本、Worker、字符映射、标准字体和解码器来自 `pdfjs-dist`。[许可证及资源](./sites/files/vendor/pdfjs/)
 - [Mediabunny 1.66.8 源码包](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) 包含原始源码，本站采用其中的浏览器发行版。[MPL 2.0](./sites/files/vendor/mediabunny.LICENSE.txt)
 

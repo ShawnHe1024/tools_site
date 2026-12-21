@@ -6,7 +6,9 @@ const out = '../../sites/files/vendor';
 mkdirSync(out + '/pdfjs/wasm', { recursive: true });
 for (const [name, entry] of Object.entries({
   'word': 'export { renderAsync } from "docx-preview"',
-  'pdf-lib': 'export { PDFDocument, PDFName, PDFRawStream } from "pdf-lib"',
+  'exifreader': 'export { load } from "exifreader"',
+  'jszip': 'export { default } from "jszip"',
+  'pdf-lib': 'export { PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray, PDFDict } from "pdf-lib"',
   'pdf-docx': 'export { Document, ImageRun, Packer, Paragraph } from "docx"'
 })) {
   await build({
@@ -30,6 +32,7 @@ for (const file of ['jbig2_nowasm_fallback.js', 'openjpeg_nowasm_fallback.js',
 cpSync(pdf + 'LICENSE', out + '/pdfjs/LICENSE');
 cpSync('node_modules/mediabunny/dist/bundles/mediabunny.min.mjs', out + '/mediabunny.min.mjs');
 cpSync('node_modules/mediabunny/LICENSE', out + '/mediabunny.LICENSE.txt');
+cpSync('node_modules/exifreader/LICENSE', out + '/exifreader.LICENSE.txt');
 
 const licenses = [
   'docx-preview/LICENSE', 'jszip/LICENSE.markdown', 'docx/LICENSE', 'fflate/LICENSE', 'nanoid/LICENSE',

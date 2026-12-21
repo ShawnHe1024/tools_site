@@ -14,9 +14,9 @@
 body { max-width: 1200px; margin: auto; padding: 0 clamp(16px, 5vw, 56px) 42px; }
 svg { width: 1.32em; height: 1.32em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; flex: none; }
 a { color: inherit; text-decoration: none; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 a, button, select, input[type=range] { cursor: pointer; }
-a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #66a48a; outline-offset: 2px; }
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid #66a48a; outline-offset: 2px; }
 h1, h2, p, ol { margin: 0; }
 h1 { font-size: clamp(30px, 4vw, 40px); line-height: 1.25; letter-spacing: -.025em; }
 h2 { font-size: 25px; }
@@ -85,14 +85,28 @@ li button { font-size: 16px; padding: 6px 10px; }
 #options, #bounds { margin: 20px 0 0; padding: 0; border: none; flex-wrap: wrap; gap: 16px; }
 #options:not(:has(label:not([hidden]))) { display: none; }
 label { font-weight: 550; font-size: 14px; min-width: 0; }
-input, select { display: block; height: 40px; font-weight: 400; font-size: 15px; margin: 5px 0 0; max-width: 100%; }
-input[type=number], select { border: 1px solid #cfdcd1; border-radius: 9px; background: white; padding: 6px 9px; }
+input, select, textarea { display: block; height: 40px; font-weight: 400; font-size: 15px; margin: 5px 0 0; max-width: 100%; }
+input[type=number], select, #fields input, textarea { border: 1px solid #cfdcd1; border-radius: 9px; background: white; padding: 6px 9px; }
 input[type=number] { width: 100px; }
 #qualityRow { flex: 1 1 150px; }
 #qualityRow span { display: flex; justify-content: space-between; }
 input[type=range], progress { width: 100%; }
 #hint { font-size: 14px; margin-top: 17px; }
-#actions { margin-top: 22px; }
+#actions { margin-top: 22px; flex-wrap: wrap; }
+#actions:not(:has(button:not([hidden]))) { display: none; }
+#metadataPanel { position: relative; }
+#original { font-size: 14px; border-bottom: 1px solid var(--line); }
+#original summary { cursor: pointer; padding: 12px 104px 12px 0; font-weight: 600; }
+#report { position: absolute; top: 7px; right: 0; font-weight: 600; }
+#properties { display: grid; grid-template-columns: minmax(82px, 26%) 1fr; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #f5faf5; max-height: 300px; overflow: auto; overflow-wrap: anywhere; gap: 6px 12px; }
+#properties dt { color: var(--muted); }
+#properties dd { white-space: pre-wrap; margin: 0; }
+#fields { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#fields label:has(textarea) { grid-column: 1 / -1; }
+#fields input, textarea { width: 100%; }
+textarea { height: 70px; resize: vertical; }
+#strip { background: white; color: var(--green); box-shadow: inset 0 0 0 1px #8aa999; }
+#strip:enabled:hover { background: var(--mint); }
 progress, #status:not(:empty) { margin-top: 14px; }
 #status.error { color: #a33723; }
 #result { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 20px; }
@@ -128,6 +142,9 @@ iframe { width: 100%; height: 440px; }
   #drop strong { font-size: 16px; }
   #drop small { font-size: 12px; }
   #options { gap: 12px; }
+  #fields { grid-template-columns: 1fr; }
+  #fields input, textarea { font-size: 16px; }
+  #strip, #run { padding-inline: 14px; }
   #bounds label { flex: 1 1 40%; }
   #bounds input { width: 100%; }
   li button { padding-inline: 6px; }

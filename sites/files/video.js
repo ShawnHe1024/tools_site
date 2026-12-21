@@ -1,16 +1,23 @@
 export const memoryLimit = 500 * 1024 * 1024;
 
-export async function compressVideo(file, { quality, maxHeight, signal, progress, saving }) {
+export function compressVideo(file, options) {
+  const { quality, maxHeight } = options;
+  return runVideo({ type: 'compress', file, quality, maxHeight }, options, {
+    suggestedName: file.name.replace(/\.[^.]+$/, '') + '-' + maxHeight + 'p.mp4',
+    types: [{ description: 'MP4 视频', accept: { 'video/mp4': ['.mp4'] } }],
+    excludeAcceptAllOption: true
+  });
+}
+
+export async function runVideo(request, { signal, progress, saving }, saveOptions) {
+  const { file } = request;
+  signal.throwIfAborted();
   let handle;
-  if (file.size > memoryLimit) {
+  if (saveOptions && file.size > memoryLimit) {
     if (!window.showSaveFilePicker) {
       throw new Error('大视频需要直接写入本地文件。请用桌面版 Chrome 或 Edge 通过 HTTPS 打开。');
     }
-    handle = await window.showSaveFilePicker({
-      suggestedName: file.name.replace(/\.[^.]+$/, '') + '-' + maxHeight + 'p.mp4',
-      types: [{ description: 'MP4 视频', accept: { 'video/mp4': ['.mp4'] } }],
-      excludeAcceptAllOption: true
-    });
+    handle = await window.showSaveFilePicker(saveOptions);
     const destination = await handle.getFile();
     if (destination.name.toLowerCase() === file.name.toLowerCase() && destination.size === file.size) {
       throw new Error('请选择与原视频不同的文件名，避免覆盖原件。');
@@ -32,8 +39,9 @@ export async function compressVideo(file, { quality, maxHeight, signal, progress
         }
       };
       worker.onerror = event => reject(new Error(event.message || '视频处理线程无法启动。'));
-      worker.postMessage({ file, quality, maxHeight, handle });
+      worker.postMessage({ ...request, handle });
     });
+    signal.throwIfAborted();
     return { output, elapsed: (performance.now() - start) / 1000 };
   } finally {
     signal.removeEventListener('abort', cancel);
