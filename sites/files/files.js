@@ -348,6 +348,11 @@ function present(blob, elapsed, name) {
     const video = document.createElement('video');
     video.preload = 'metadata';
     video.controls = true;
+    video.onerror = () => {
+      if (!video.isConnected) return;
+      video.remove();
+      $('summary').textContent = summary + ' · 浏览器无法预览此视频，请用本地播放器查看。';
+    };
     video.src = download.href;
     $('preview').append(video);
   }
