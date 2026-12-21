@@ -1,6 +1,6 @@
 import { processImage, joinImages, imagesToPdf } from './images.js';
-import { compressVideo, memoryLimit } from './video.js?v=2';
-import { readMetadata, showMetadata, editedFields, skipReason, writeBatch } from './metadata.js?v=3';
+import { compressVideo, memoryLimit } from './video.js?v=4';
+import { readMetadata, showMetadata, editedFields, skipReason, writeBatch } from './metadata.js?v=4';
 
 if (location.origin === 'http://tools.hexiangup.com') location.replace(location.href.replace(/^http:/, 'https:'));
 
@@ -453,6 +453,7 @@ async function run(strip = false) {
         case 'join': result = await joinImages(items, options); break;
         case 'metadata': {
           const fields = strip ? null : editedFields();
+          options.removeLocation = !strip && $('removeLocation')?.checked;
           if (items.length > 1) {
             options.name = strip ? 'clean.zip' : 'metadata.zip';
             ({ blob: result, skipped } = await writeBatch(items, fields, options));

@@ -105,11 +105,21 @@ input[type=range], progress { width: 100%; }
 #batchNote:not([hidden]) + #fields { margin-top: 10px; }
 #original { font-size: 14px; border-bottom: 1px solid var(--line); }
 #original summary { cursor: pointer; padding: 12px 104px 12px 0; font-weight: 600; }
+#original p { margin-bottom: 10px; }
 #report { position: absolute; top: 7px; right: 0; font-weight: 600; }
 #properties { display: grid; grid-template-columns: minmax(82px, 26%) 1fr; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #f5faf5; max-height: 300px; overflow: auto; overflow-wrap: anywhere; gap: 6px 12px; }
 #properties dt { color: var(--muted); }
 #properties dd { white-space: pre-wrap; margin: 0; }
-#fields { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#properties button { padding: 0 6px; margin-left: 4px; text-decoration: underline; }
+#fields { border: 0; padding: 0; margin: 4px 0 0; min-width: 0; }
+#fields details { border-bottom: 1px solid var(--line); }
+#fields summary { cursor: pointer; padding: 12px 0; font-weight: 600; color: var(--green); }
+#fields summary small { display: inline-block; margin-left: 12px; font-weight: 400; overflow-wrap: anywhere; max-width: calc(100% - 12px); }
+#fields p { font-size: 14px; }
+#fields label:has(#removeLocation) { display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 10px 0; }
+#fields #removeLocation { width: 16px; height: 16px; margin: 0; accent-color: var(--green); }
+#fields input:disabled { background: #f5f7f5; color: var(--muted); }
+.edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-bottom: 18px; }
 #fields label:has(textarea) { grid-column: 1 / -1; }
 #fields input, textarea { width: 100%; }
 textarea { height: 70px; resize: vertical; }
@@ -154,7 +164,8 @@ iframe { width: 100%; height: 440px; }
   #drop strong { font-size: 16px; }
   #drop small { font-size: 12px; }
   #options { gap: 12px; }
-  #fields { grid-template-columns: 1fr; }
+  .edit-grid { grid-template-columns: 1fr; }
+  #fields summary small { display: block; margin: 4px 0 0 16px; }
   #fields input, textarea { font-size: 16px; }
   #strip, #run { padding-inline: 14px; }
   #bounds label { flex: 1 1 40%; }

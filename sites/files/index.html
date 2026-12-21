@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; font-src 'self' data: blob:; worker-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
   <title>文件处理 · Shawn</title>
   <link rel="icon" href="../../assets/mark.svg">
-  <link rel="stylesheet" href="./files.css?v=3">
-  <script type="module" src="./files.js?v=3"></script>
+  <link rel="stylesheet" href="./files.css?v=4">
+  <script type="module" src="./files.js?v=4"></script>
 </head>
 <body>
   <header>
@@ -92,6 +92,7 @@
         <div id="metadataPanel" hidden>
           <details id="original">
             <summary>查看原始元信息</summary>
+            <p>点击「编辑」跳转到对应字段。文件系统时间、尺寸、编码等技术属性仅供查看。</p>
             <select id="inspect" aria-label="查看文件的原始元信息" hidden></select>
             <dl id="properties"></dl>
           </details>

@@ -25,8 +25,27 @@ async function readXmp(stream, PDFName) {
 
 const pdfKeys = {
   Title: 'dc:title', Author: 'dc:creator', Subject: 'dc:description',
-  Keywords: 'pdf:Keywords', Creator: 'xmp:CreatorTool', Producer: 'pdf:Producer'
+  Keywords: 'pdf:Keywords', Creator: 'xmp:CreatorTool', Producer: 'pdf:Producer',
+  CreationDate: 'xmp:CreateDate', ModDate: 'xmp:ModifyDate'
 };
+const pdfDates = { CreationDate: 'created', ModDate: 'modified' };
+
+// 只转换完整的 PDF 日期，保留原始时区和非标准日期以便原样回写。
+function displayDate(value) {
+  return value.replace(/^D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/, '$1-$2-$3T$4:$5:$6')
+    .replace(/([+-]\d\d)'?(\d\d)'?$/, '$1:$2');
+}
+
+function documentDate(value) {
+  const iso = value.trim().replace(' ', 'T');
+  const date = new Date(iso);
+  const day = iso.slice(0, 10);
+  if (!/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?)?$/.test(iso) ||
+      !Number.isFinite(date.getTime()) || new Date(day).toISOString().slice(0, 10) !== day) {
+    throw new Error('文档日期无效，请按 YYYY-MM-DD HH:mm:ss 或带时区的 ISO 8601 格式填写。');
+  }
+  return date;
+}
 
 async function pdfProperties(file, fields, options) {
   const { PDFDocument, PDFName, PDFRef, PDFDict, PDFArray, PDFRawStream } = await import('./vendor/pdf-lib.js?v=2');
@@ -64,7 +83,9 @@ async function pdfProperties(file, fields, options) {
       const items = Array.from(node?.getElementsByTagName('rdf:li') || [], li => li.textContent);
       const text = items.length ? (k === 'Author' ? items.join(', ') : items[0]) : node?.textContent;
       const attr = descriptions.find(d => d.hasAttribute(tag))?.getAttribute(tag);
-      values[k.toLowerCase()] = details.Info?.[k] ?? text?.trim() ?? attr ?? '';
+      const value = details.Info?.[k] ?? text?.trim() ?? attr ?? '';
+      if (pdfDates[k]) values[pdfDates[k]] = displayDate(value);
+      else values[k.toLowerCase()] = value;
     }
     return { fields: values, details, readOnly };
   }
@@ -77,9 +98,13 @@ async function pdfProperties(file, fields, options) {
     delete trailer.ID;
   } else {
     for (const k of Object.keys(pdfKeys)) {
-      const value = fields[k.toLowerCase()];
-      if (value) pdf['set' + k](k === 'Keywords' ? [value] : value);
-      else info?.delete(key(k));
+      const value = fields[pdfDates[k] || k.toLowerCase()];
+      const original = info?.lookup(key(k))?.decodeText?.() ?? '';
+      if (value === (pdfDates[k] ? displayDate(original) : original)) continue;
+      if (!value) info?.delete(key(k));
+      else if (k === 'CreationDate') pdf.setCreationDate(documentDate(value));
+      else if (k === 'ModDate') pdf.setModificationDate(documentDate(value));
+      else pdf['set' + k](k === 'Keywords' ? [value] : value);
     }
   }
 
@@ -106,11 +131,27 @@ async function pdfProperties(file, fields, options) {
   return new Blob([bytes], { type: 'application/pdf' });
 }
 
-const officeKeys = {
-  title: 'title', author: 'creator', subject: 'subject', description: 'description', keywords: 'keywords'
+const officeParts = {
+  core: {
+    namespace: 'http://schemas.openxmlformats.org/package/2006/metadata/core-properties',
+    root: 'cp:coreProperties',
+    relationship: 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties',
+    contentType: 'application/vnd.openxmlformats-package.core-properties+xml',
+    tags: {
+      title: 'dc:title', author: 'dc:creator', subject: 'dc:subject', description: 'dc:description',
+      keywords: 'cp:keywords', category: 'cp:category', contentStatus: 'cp:contentStatus',
+      lastModifiedBy: 'cp:lastModifiedBy', created: 'dcterms:created', modified: 'dcterms:modified'
+    }
+  },
+  extended: {
+    namespace: 'http://schemas.openxmlformats.org/officeDocument/2006/extended-properties',
+    root: 'Properties',
+    relationship: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties',
+    contentType: 'application/vnd.openxmlformats-officedocument.extended-properties+xml',
+    tags: { company: 'Company', manager: 'Manager', application: 'Application' }
+  }
 };
-const coreNs = 'http://schemas.openxmlformats.org/package/2006/metadata/core-properties';
-const dcNs = 'http://purl.org/dc/elements/1.1/';
+const namespaces = { dc: 'http://purl.org/dc/elements/1.1/', dcterms: 'http://purl.org/dc/terms/' };
 
 async function readXml(entry) {
   // 只展开属性和索引 XML，按实际解压长度限制单个部件。
@@ -163,16 +204,20 @@ async function officeProperties(file, fields, options) {
       details[kind] = Object.fromEntries([...root.children].map(node =>
         [node.getAttribute('name') || node.localName, node.textContent]));
     }
-    const values = Object.fromEntries(Object.entries(officeKeys).map(([field, tag]) =>
-      [field, details.core?.[tag] ?? '']));
+    const values = {};
+    for (const [kind, { tags }] of Object.entries(officeParts)) {
+      for (const [field, tag] of Object.entries(tags)) {
+        values[field] = details[kind]?.[tag.split(':').pop()] ?? '';
+      }
+    }
     return { fields: values, details, readOnly };
   }
   if (readOnly) throw new Error(readOnly);
   options.signal.throwIfAborted();
   const saveXml = (path, root) => zip.file(path, new XMLSerializer().serializeToString(root));
-  const addCore = !props.some(link => link.getAttribute('Type').endsWith('/core-properties'));
-  const types = (!fields || addCore) && await readXml(zip.file('[Content_Types].xml'));
+  let types;
   if (!fields) {
+    types = await readXml(zip.file('[Content_Types].xml'));
     const removed = Object.values(paths);
     for (const path of removed) zip.remove(path);
     for (const link of props) link.remove();
@@ -182,32 +227,45 @@ async function officeProperties(file, fields, options) {
     zip.comment = '';
     zip.forEach((_, entry) => { entry.comment = ''; });
   } else {
-    const entry = zip.file(paths.core);
-    const root = entry ? await readXml(entry)
-      : document.implementation.createDocument(coreNs, 'cp:coreProperties').documentElement;
-    if (addCore) {
-      const link = rels.ownerDocument.createElementNS(rels.namespaceURI, 'Relationship');
-      link.setAttribute('Type', rels.namespaceURI + '/metadata/core-properties');
-      link.setAttribute('Id', 'rId' + crypto.randomUUID());
-      link.setAttribute('Target', paths.core);
-      rels.append(link);
-      const type = types.ownerDocument.createElementNS(types.namespaceURI, 'Override');
-      type.setAttribute('PartName', '/' + paths.core);
-      type.setAttribute('ContentType', 'application/vnd.openxmlformats-package.core-properties+xml');
-      types.append(type);
-    }
-    for (const [field, tag] of Object.entries(officeKeys)) {
-      const value = fields[field];
-      const old = [...root.children].find(child => child.localName === tag);
-      if (!value) old?.remove();
-      else {
-        const node = old || root.ownerDocument.createElementNS(
-          tag === 'keywords' ? root.namespaceURI : dcNs, (tag === 'keywords' ? 'cp:' : 'dc:') + tag);
-        node.textContent = value;
+    for (const [kind, part] of Object.entries(officeParts)) {
+      const path = paths[kind];
+      const entry = zip.file(path);
+      const root = entry ? await readXml(entry)
+        : document.implementation.createDocument(part.namespace, part.root).documentElement;
+      let changed = false;
+      for (const [field, tag] of Object.entries(part.tags)) {
+        const value = fields[field];
+        const old = [...root.children].find(child => child.localName === tag.split(':').pop());
+        if (value === (old?.textContent ?? '')) continue;
+        changed = true;
+        if (!value) {
+          old.remove();
+          continue;
+        }
+        const prefix = tag.split(':')[0];
+        const node = old || root.ownerDocument.createElementNS(namespaces[prefix] || root.namespaceURI, tag);
+        if (prefix === 'dcterms') {
+          root.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:dcterms', namespaces.dcterms);
+          node.setAttributeNS('http://www.w3.org/2001/XMLSchema-instance', 'xsi:type', 'dcterms:W3CDTF');
+          node.textContent = documentDate(value).toISOString().replace('.000Z', 'Z');
+        } else node.textContent = value;
         if (!old) root.append(node);
       }
+      if (!changed) continue;
+      saveXml(path, root);
+      if (!props.some(link => link.getAttribute('Type').endsWith('/' + kind + '-properties'))) {
+        types ||= await readXml(zip.file('[Content_Types].xml'));
+        const link = rels.ownerDocument.createElementNS(rels.namespaceURI, 'Relationship');
+        link.setAttribute('Type', part.relationship);
+        link.setAttribute('Id', 'rId' + crypto.randomUUID());
+        link.setAttribute('Target', path);
+        rels.append(link);
+        const type = types.ownerDocument.createElementNS(types.namespaceURI, 'Override');
+        type.setAttribute('PartName', '/' + path);
+        type.setAttribute('ContentType', part.contentType);
+        types.append(type);
+      }
     }
-    saveXml(paths.core, root);
   }
   if (types) {
     saveXml('_rels/.rels', rels);
