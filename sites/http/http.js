@@ -1,5 +1,6 @@
 import { buildRequest, sendRequest } from './request.js';
 import { parseCurl, toCurl } from './curl.js';
+import { choices, prepareExport, readFiles, planImport } from './transfer.js';
 
 const $ = id => document.getElementById(id);
 const uid = () => crypto.randomUUID();
@@ -27,13 +28,13 @@ function storageError(message) {
 
 // Keep large responses out of the object written on each edit. Commit the new
 // history index and its response atomically. Refuse stale writes from other tabs.
-function save(record, remove = []) {
-  $('curlStatus').textContent = '';
+function save(record, remove = [], workspace = state) {
+  $('requestNotice').textContent = '';
   if ($('saved').classList.contains('error')) return;
   const previous = version;
   const next = uid();
   version = next;
-  const snapshot = structuredClone(state);
+  const snapshot = structuredClone(workspace);
   $('saved').textContent = '保存中…';
   const tx = db.transaction('local', 'readwrite');
   const store = tx.objectStore('local');
@@ -57,6 +58,7 @@ function save(record, remove = []) {
       ? '保存失败，请检查浏览器存储空间和权限。' + tx.error.message
       : '未保存，其他标签页已修改数据。请复制当前改动后刷新。');
   };
+  return tx;
 }
 
 function button(label, onClick, className = '') {
@@ -270,6 +272,149 @@ $('removeEnv').onclick = () => {
 };
 for (const close of document.querySelectorAll('.close')) close.onclick = () => close.closest('dialog').close();
 
+const transfer = $('transferDialog');
+const action = $('transferAction');
+let available, plan;
+
+function listEntries(list, entries, selectable) {
+  list.replaceChildren();
+  for (const [index, entry] of entries.entries()) {
+    const row = document.createElement(selectable ? 'label' : 'div');
+    if (selectable) {
+      const check = document.createElement('input');
+      check.type = 'checkbox';
+      check.checked = true;
+      check.value = index;
+      row.append(check);
+    }
+    const kind = document.createElement('small');
+    kind.textContent = entry.kind === 'collection' ? '集合' : '环境';
+    const name = document.createElement('span');
+    name.textContent = entry.name || '未命名环境';
+    const count = document.createElement('small');
+    count.textContent = entry.kind === 'collection'
+      ? entry.requests.length + ' 个请求' : entry.variables.length + ' 个变量';
+    row.append(kind, name, count);
+    list.append(row);
+  }
+}
+
+function selectedEntries() {
+  return Array.from($('exportList').querySelectorAll(':checked'), input => available[input.value]);
+}
+function updateSelection() {
+  const count = selectedEntries().length;
+  $('selectedCount').textContent = '已选 ' + count + ' / ' + available.length;
+  $('selectAll').checked = count === available.length;
+  $('selectAll').indeterminate = count > 0 && count < available.length;
+  action.disabled = !count;
+  action.textContent = count > 1 ? '下载 ZIP' : '下载 JSON';
+}
+$('selectAll').onchange = () => {
+  for (const box of $('exportList').querySelectorAll('input')) box.checked = $('selectAll').checked;
+  updateSelection();
+};
+$('exportList').onchange = updateSelection;
+
+function transferTab(importing) {
+  $('importTab').setAttribute('aria-pressed', importing);
+  $('exportTab').setAttribute('aria-pressed', !importing);
+  $('exportPane').hidden = importing;
+  $('importPane').hidden = !importing;
+  $('transferError').textContent = '';
+  if (importing) {
+    action.disabled = !plan;
+    action.textContent = '确认导入';
+  } else updateSelection();
+}
+$('exportTab').onclick = () => transferTab(false);
+$('importTab').onclick = () => transferTab(true);
+$('transfer').onclick = () => {
+  available = choices(state);
+  listEntries($('exportList'), available, true);
+  transferTab(false);
+  transfer.showModal();
+};
+transfer.onclose = () => {
+  plan = available = null;
+  $('importFiles').value = '';
+  $('preview').hidden = true;
+  $('importList').replaceChildren();
+};
+
+function busy(working) {
+  transfer.inert = working;
+  transfer.setAttribute('aria-busy', working);
+}
+transfer.oncancel = event => {
+  if (transfer.inert) event.preventDefault();
+};
+async function previewFiles(files) {
+  if (!files.length || transfer.inert) return;
+  busy(true);
+  plan = null;
+  $('preview').hidden = true;
+  $('transferError').textContent = '';
+  try {
+    plan = planImport(state, await readFiles(files), newRequest);
+    listEntries($('importList'), plan.entries, false);
+    $('importNotes').textContent = [...plan.notes].join(' ');
+    $('preview').hidden = false;
+  } catch (error) {
+    $('transferError').textContent = error.message;
+  } finally {
+    $('importFiles').value = '';
+    action.disabled = !plan;
+    busy(false);
+  }
+}
+$('importFiles').onchange = event => previewFiles([...event.target.files]);
+$('drop').ondragover = event => {
+  event.preventDefault();
+  $('drop').classList.add('over');
+};
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = event => {
+  event.preventDefault();
+  $('drop').classList.remove('over');
+  previewFiles([...event.dataTransfer.files]);
+};
+
+action.onclick = async () => {
+  busy(true);
+  $('transferError').textContent = '';
+  try {
+    if ($('importPane').hidden) {
+      const { name, blob } = await prepareExport(selectedEntries(), $('format').value);
+      const link = document.createElement('a');
+      link.download = name;
+      link.href = URL.createObjectURL(blob);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } else {
+      const next = plan.workspace;
+      // Leave the current editor intact if the transaction conflicts or exceeds quota.
+      const tx = save(null, [], next);
+      if (!tx) throw new Error($('saved').textContent);
+      await new Promise((resolve, reject) => {
+        tx.addEventListener('complete', resolve);
+        tx.addEventListener('abort', () => reject(new Error($('saved').textContent)));
+      });
+      state = next;
+      envOptions();
+      library(false);
+      await openRequest();
+      $('requestNotice').classList.remove('error');
+      $('requestNotice').textContent = '已导入 ' + plan.entries.length + ' 项，原有数据已保留。';
+    }
+    transfer.close();
+  } catch (error) {
+    $('transferError').textContent = error.message;
+  } finally {
+    busy(false);
+  }
+};
+
 function updateTabs() {
   const item = active();
   const noBody = ['GET', 'HEAD'].includes(item.method);
@@ -414,7 +559,7 @@ function showResponse(response, message = '', failed = false, entry) {
 }
 
 async function openRequest() {
-  $('curlStatus').textContent = '';
+  $('requestNotice').textContent = '';
   const item = active();
   for (const field of fields) $(field).value = item[field];
   for (const key of ['params', 'headers', 'form']) renderPairs(key, item[key]);
@@ -480,14 +625,14 @@ $('confirmCurl').onclick = () => {
   $('curlDialog').close();
   create({ ...newRequest(active().group), ...parsed });
   const skipped = parsed.headers.filter(h => !h.enabled).length;
-  $('curlStatus').classList.remove('error');
-  $('curlStatus').textContent = skipped
+  $('requestNotice').classList.remove('error');
+  $('requestNotice').textContent = skipped
     ? '已导入。' + skipped + ' 个浏览器控制的请求头已取消勾选，发送和复制时将跳过。'
     : '已导入为新请求，尚未发送。';
 };
 
 $('copyCurl').onclick = async () => {
-  const status = $('curlStatus');
+  const status = $('requestNotice');
   let command;
   try {
     command = toCurl(buildRequest(requestSnapshot(), environment().variables));
@@ -509,7 +654,7 @@ $('copyCurl').onclick = async () => {
 
 async function send() {
   if (controller) return;
-  $('curlStatus').textContent = '';
+  $('requestNotice').textContent = '';
   const request = requestSnapshot();
   let target;
   try {
@@ -592,6 +737,7 @@ async function start() {
   await openRequest();
   $('workspace').inert = false;
   $('manage').disabled = false;
+  $('transfer').disabled = false;
 }
 
 start().catch(error => storageError('无法打开本地数据，请检查浏览器存储权限。' + error.message));

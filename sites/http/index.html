@@ -26,6 +26,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>
           环境变量
         </button>
+        <button id="transfer" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg>
+          导入 / 导出
+        </button>
       </div>
     </div>
     <div id="workspace" inert>
@@ -88,7 +92,7 @@
               </button>
             </div>
           </div>
-          <p id="curlStatus" role="status"></p>
+          <p id="requestNotice" role="status"></p>
           <div id="fields">
             <div id="params"></div>
             <div id="headers" hidden></div>
@@ -141,6 +145,46 @@
       请求、变量和历史（含令牌）以明文保存在此浏览器，请勿在共享设备上填写敏感信息。
     </footer>
   </main>
+  <dialog id="transferDialog" aria-labelledby="transferTitle">
+    <div class="row"><h2 id="transferTitle">请求集合与环境</h2><button class="plain close" aria-label="关闭">×</button></div>
+    <div class="tabs">
+      <button id="exportTab" aria-pressed="true">导出</button>
+      <button id="importTab" aria-pressed="false">导入</button>
+    </div>
+    <div id="exportPane">
+      <div class="row format-row">
+        <label for="format">文件格式</label>
+        <select id="format">
+          <option value="postman">Postman v2.1 / 环境 JSON</option>
+          <option value="bruno">Bruno JSON</option>
+        </select>
+      </div>
+      <div class="row selection">
+        <label><input type="checkbox" id="selectAll"> 全选</label>
+        <small id="selectedCount"></small>
+      </div>
+      <div id="exportList" class="transfer-list"></div>
+      <p>选一项下载 JSON，多项打包为 ZIP。仅导出所选配置，不含响应和历史记录。</p>
+      <p class="caution">文件可能包含明文密码、令牌和变量值，请妥善保管。</p>
+    </div>
+    <div id="importPane" hidden>
+      <label class="drop" id="drop">
+        <input id="importFiles" type="file" accept=".json,.zip" multiple aria-label="选择集合或环境文件">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v5h16v-5"/></svg>
+        <strong>点击选择或拖入 JSON / ZIP</strong>
+        <small>支持多选，JSON 总计不超过 20 MiB</small>
+      </label>
+      <p>自动识别 Postman v2.1 和 Bruno 导出的集合、环境 JSON。导入只新增，同名自动编号，不运行脚本或发送请求。</p>
+      <div id="preview" hidden>
+        <strong>将新增以下内容</strong>
+        <div id="importList" class="transfer-list"></div>
+        <p id="importNotes"></p>
+        <small>导入后会选中首个新请求和首个新环境。发送前请核对地址和变量。</small>
+      </div>
+    </div>
+    <p id="transferError" class="error" role="alert"></p>
+    <button id="transferAction" class="primary"></button>
+  </dialog>
   <dialog id="curlDialog" aria-labelledby="curlTitle">
     <div class="row"><h2 id="curlTitle">导入 cURL</h2><button class="plain close" aria-label="关闭">×</button></div>
     <p id="curlHelp"></p>

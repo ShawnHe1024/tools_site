@@ -78,6 +78,31 @@
 
 网页请求受 [CORS](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/CORS) 限制。请求不携带浏览器 Cookie，不自动跟随重定向，请填写最终地址。HTTPS 页面访问 HTTP 接口也可能被拦截。
 
+### 换浏览器或电脑
+
+1. 在原浏览器打开 [HTTP 调试](https://tools.hexiangup.com/sites/http/)，点「导入 / 导出」→「导出」。勾选需要的请求集合和环境。迁移全部集合和环境时保持全选即可。
+2. 默认使用 [Postman Collection v2.1 和环境 JSON](https://learning.postman.com/docs/getting-started/importing-and-exporting/exporting-data/)，也可以选择 [Bruno JSON](https://docs.usebruno.com/get-started/import-export-data/export-collections)。选一项下载一个 JSON，选多项下载 ZIP。ZIP 只包含单独的 JSON 文件，给其他客户端使用时先解压。
+3. 在新浏览器打开同一工具，点「导入 / 导出」→「导入」。拖入 ZIP 或多选 JSON。预览新增的名称和数量后，点「确认导入」。同名集合和环境追加编号，原有数据保留。检查当前环境、请求地址和认证信息再发送。
+
+日常编辑仍使用本站的 IndexedDB 结构。导入、导出在浏览器内完成，无需账号。**文件未加密，可能含有密码、令牌、请求头和变量值。** 请求中的 `{{变量名}}` 保持原样。导出不含历史、响应、未选用的认证方式和 GET / HEAD 隐藏的请求体。迁移前请确认另行勾选了所需的环境。
+
+- 支持本站的七种 HTTP 方法、查询参数、请求头、Basic / Bearer、纯文本、JSON 和 URL 编码表单。支持 Bruno 单文件集合 JSON v1 和环境 JSON。Bruno 项目目录、单个 `.bru` 文件和 OpenCollection YAML 不在本次支持范围内。
+- 导入时，嵌套文件夹路径并入请求名，Postman 集合变量成为独立环境。工具一次使用一个环境，如需叠加变量请手动合并。原客户端未导出的秘密值需要重新填写。
+- 不导入或执行脚本、测试。遇到不支持的请求体（如文件上传）或认证方式（如 OAuth 2.0）会提示并停止该批导入。每批 JSON 合计最多 20 MiB，按解压后大小计算。导入后最多 1,000 个集合、1,000 个环境和 5,000 个请求。
+
+<details>
+<summary>本地测试与 ZIP 依赖</summary>
+
+在仓库根目录用 Node.js 24 执行 `node --test scripts/http-*.test.mjs`。静态站点无需构建。ZIP 使用本地打包的 [fflate 0.8.4](./sites/http/vendor/fflate.LICENSE.txt)。如需重新打包，在空目录执行以下命令，再将两个文件放入 `sites/http/vendor/`。
+
+```sh
+npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund fflate@0.8.4 esbuild@0.28.2
+echo "export { zipSync, Unzip, UnzipInflate } from 'fflate'" | node_modules/.bin/esbuild --bundle --platform=browser --format=esm --minify --outfile=fflate.mjs
+cp node_modules/fflate/LICENSE fflate.LICENSE.txt
+```
+
+</details>
+
 ## 新增一个小站
 
 1. 单文件页面可以像 [dizi.html](./dizi.html) 一样放在根目录。带脚本、样式或图片的小站放在 `sites/<名称>/`，入口为 `index.html`。目录名建议用小写英文和短横线。
