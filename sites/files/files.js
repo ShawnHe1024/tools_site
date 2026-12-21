@@ -1,6 +1,6 @@
 import { processImage, joinImages, imagesToPdf } from './images.js';
 import { compressVideo, memoryLimit } from './video.js?v=2';
-import { readMetadata, showMetadata } from './metadata.js?v=2';
+import { readMetadata, showMetadata, editedFields, skipReason, writeBatch } from './metadata.js?v=3';
 
 if (location.origin === 'http://tools.hexiangup.com') location.replace(location.href.replace(/^http:/, 'https:'));
 
@@ -31,8 +31,8 @@ const tools = {
     intro: '降低 PDF 中的图像分辨率和质量。重新保存会使数字签名失效。'
   },
   metadata: {
-    types: '', action: '写入元信息',
-    intro: '选择图片、视频或文档，自动提取元信息。设置或清除后另存为副本。',
+    types: '', multi: true, action: '写入元信息',
+    intro: '拖入图片、视频或文档，自动提取元信息。多选可统一写入或清除，打包下载 ZIP。',
     hint: '其他格式仅提取文件名、类型、大小和修改时间。导出的 JSON 包含原始信息，分享前请检查。'
   },
   join: {
@@ -82,6 +82,8 @@ function clearResult() {
   $('preview').replaceChildren();
   $('print').onclick = null;
   $('result').hidden = true;
+  $('skipped').hidden = true;
+  $('skipped').querySelector('p').textContent = '';
   message('');
 }
 
@@ -105,7 +107,7 @@ function updateSettings() {
 function setBusy(busy) {
   drop.disabled = $('options').disabled = $('fields').disabled = $('strip').disabled = busy;
   $('run').disabled = busy || items.length < (active === 'join' ? 2 : 1);
-  $('clear').disabled = busy;
+  $('append').disabled = $('clear').disabled = busy;
   $('list').inert = $('cropper').inert = busy;
   $('cancel').disabled = false;
   $('cancel').hidden = bar.hidden = !busy;
@@ -115,11 +117,24 @@ function setBusy(busy) {
 function showFiles() {
   clearResult();
   $('list').replaceChildren();
-  const item = active === 'metadata' && items[0];
-  showMetadata(item);
-  $('strip').hidden = !item || !!item.metadata.readOnly;
-  $('run').hidden = active === 'metadata' && $('strip').hidden;
-  if (active === 'metadata' && !item) $('hint').textContent = tool.hint;
+  const meta = active === 'metadata';
+  const batch = meta && items.length > 1;
+  const writable = showMetadata(meta ? items : []);
+  $('strip').hidden = !writable;
+  $('run').hidden = meta && !writable;
+  $('append').hidden = !meta || items.length !== 1;
+  $('batchInfo').hidden = !batch;
+  if (meta) {
+    $('run').textContent = batch ? '批量写入并打包' : tool.action;
+    $('strip').textContent = batch ? '批量清除并打包' : '清除元信息';
+    $('clear').textContent = batch ? '清空列表' : '移除文件';
+    if (!items.length) $('hint').textContent = tool.hint;
+    if (batch) {
+      const total = items.reduce((sum, item) => sum + item.file.size, 0);
+      $('batchInfo').textContent = '已选 ' + items.length + ' 个文件 · ' + size(total) +
+        (writable < items.length ? ' · ' + (items.length - writable) + ' 个无法打包' : '');
+    }
+  }
   if (active === 'video') {
     const large = items[0]?.file.size > memoryLimit;
     $('run').textContent = large ? '选择保存位置并压缩' : tool.action;
@@ -127,7 +142,8 @@ function showFiles() {
   }
   $('clear').hidden = !items.length;
   drop.classList.toggle('compact', !!items.length);
-  drop.querySelector('span').textContent = !items.length ? '点击选择' : tool.multi ? '继续添加' : '更换文件';
+  const multiple = meta ? batch : tool.multi;
+  drop.querySelector('span').textContent = !items.length ? '点击选择' : multiple ? '继续添加' : '更换文件';
   items.forEach(({ file, url, width, height }, i) => {
     const li = document.createElement('li');
     if (url && active !== 'crop') {
@@ -137,14 +153,20 @@ function showFiles() {
       li.append(image);
     }
     const name = document.createElement('span');
-    name.textContent = (tool.multi ? (i + 1) + '. ' : '') + file.name;
+    name.textContent = (multiple ? (i + 1) + '. ' : '') + file.name;
     name.title = file.name;
     const info = document.createElement('small');
     info.textContent = (width ? width + ' × ' + height + ' · ' : '') + size(file.size);
+    const reason = batch && skipReason(items[i]);
+    if (reason) {
+      info.textContent = reason;
+      info.className = 'issue';
+    }
     name.append(info);
     li.append(name);
-    if (tool.multi) {
+    if (multiple) {
       for (const [text, label, delta] of [['↑', '上移', -1], ['↓', '下移', 1], ['×', '移除', 0]]) {
+        if (batch && delta) continue;
         const button = document.createElement('button');
         button.textContent = text;
         button.title = label;
@@ -192,7 +214,7 @@ function selectTool() {
   document.title = $('heading').textContent + ' · 文件处理';
   $('intro').textContent = tool.intro;
   $('run').textContent = tool.action;
-  $('clear').textContent = active === 'metadata' ? '移除文件' : '清空';
+  $('clear').textContent = '清空';
   input.multiple = !!tool.multi;
   input.accept = tool.types && tool.types.split(',').map(t => '.' + t).join(',');
   const formats = tool.types === photo ? '静态 JPG、PNG、WebP、AVIF' : tool.types.toUpperCase().replaceAll(',', '、');
@@ -207,7 +229,7 @@ function selectTool() {
   clearFiles();
 }
 
-async function addFiles(files) {
+async function addFiles(files, append = false) {
   if (job || !files.length) return;
   clearResult();
   const list = Array.from(files);
@@ -220,7 +242,9 @@ async function addFiles(files) {
   const previous = tool.multi ? items.reduce((n, item) => n + item.file.size, 0) : 0;
   if (tool.limit && newSize + previous > tool.limit * 1048576) return message('文件大小超出 ' + tool.limit + ' MiB，请先缩小或分批处理。', true);
   if (active !== 'metadata' && list.some(f => !f.size)) return message('文件为空，请重新选择。', true);
-  if (active === 'metadata') clearFiles();
+  const meta = active === 'metadata';
+  if (meta && items.length === 1 && !append) clearFiles();
+  const batch = meta && items.length + list.length > 1;
   const next = [];
   const controller = job = new AbortController();
   setBusy(true);
@@ -228,8 +252,17 @@ async function addFiles(files) {
   try {
     for (const file of list) {
       const item = { file };
-      if (active === 'metadata') {
-        item.metadata = await readMetadata(file, controller.signal);
+      if (meta) {
+        if (batch) {
+          bar.value = next.length / list.length;
+          message('正在提取 ' + (next.length + 1) + ' / ' + list.length + ' · ' + file.name);
+        }
+        try {
+          item.metadata = await readMetadata(file, controller.signal);
+        } catch (error) {
+          if (!batch || controller.signal.aborted) throw error;
+          item.metadata = { readOnly: '读取失败。' + error.message };
+        }
         controller.signal.throwIfAborted();
       }
       if (tool.types === photo) {
@@ -317,12 +350,14 @@ surface.onpointerdown = event => {
   surface.onlostpointercapture = () => surface.onpointermove = null;
 };
 
-function present(blob, elapsed, name) {
+function present(blob, elapsed, name, skippedCount = 0) {
   const saved = blob instanceof File;
   const ext = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/png': 'png', 'video/mp4': 'mp4' };
   const suffix = ext[blob.type] || (active === 'pdf-word' ? 'docx' : 'pdf');
   const filename = items[0].file.name.replace(/\.[^.]+$/, '') + '-' + active;
   const download = $('download');
+  const zip = active === 'metadata' && items.length > 1;
+  download.textContent = zip ? '下载 ZIP' : '下载';
   download.download = name || filename + '.' + suffix;
   download.href = URL.createObjectURL(blob);
   download.hidden = saved;
@@ -330,7 +365,8 @@ function present(blob, elapsed, name) {
   $('outName').textContent = saved ? '已保存 · ' + blob.name : download.download;
   const total = items.reduce((sum, item) => sum + item.file.size, 0);
   let summary = size(total) + ' → ' + size(blob.size);
-  if (active === 'metadata') summary += ' · 「导出 JSON」仍使用原文件信息';
+  if (zip) summary = '已打包 ' + (items.length - skippedCount) + ' / ' + items.length + ' 个文件 · ' + size(blob.size);
+  else if (active === 'metadata') summary += ' · 「导出 JSON」仍使用原文件信息';
   if (['video', 'image', 'pdf'].includes(active)) {
     summary += blob.size < total ? ' · 减少 ' + ((1 - blob.size / total) * 100).toFixed(1) + '%' : ' · 未变小，建议保留原文件或降低质量';
   }
@@ -370,13 +406,16 @@ async function run(strip = false) {
   setBusy(true);
   const options = {
     signal,
-    progress: (n, seconds, elapsed) => {
+    progress: (n, position, elapsed) => {
       if (signal.aborted) return;
       bar.value = n;
-      if (active === 'metadata') message('正在处理元信息… ' + (n * 100).toFixed(1) + '%');
+      if (active === 'metadata') {
+        const label = items.length > 1 ? ' · ' + position : '';
+        message('正在处理元信息… ' + (n * 100).toFixed(1) + '%' + label);
+      }
       if (active === 'video') {
         const remaining = n > 0.01 ? ' · 预计剩余 ' + duration(elapsed / n - elapsed) : '';
-        message('压缩 ' + (n * 100).toFixed(1) + '% · 已处理视频 ' + duration(seconds) + ' · 已用时 ' + duration(elapsed) + remaining);
+        message('压缩 ' + (n * 100).toFixed(1) + '% · 已处理视频 ' + duration(position) + ' · 已用时 ' + duration(elapsed) + remaining);
       }
     },
     saving: () => {
@@ -394,7 +433,7 @@ async function run(strip = false) {
   };
   message('正在本地处理…');
   try {
-    let result, elapsed;
+    let result, elapsed, skipped;
     if (active === 'word-pdf') {
       const { previewWord } = await import('./word.js');
       signal.throwIfAborted();
@@ -413,7 +452,12 @@ async function run(strip = false) {
         case 'images-pdf': result = await imagesToPdf(items, options); break;
         case 'join': result = await joinImages(items, options); break;
         case 'metadata': {
-          const fields = strip ? null : Object.fromEntries(Array.from($('fields').elements, el => [el.name, el.value]));
+          const fields = strip ? null : editedFields();
+          if (items.length > 1) {
+            options.name = strip ? 'clean.zip' : 'metadata.zip';
+            ({ blob: result, skipped } = await writeBatch(items, fields, options));
+            break;
+          }
           options.name = metadata.name(strip);
           result = await metadata.write(fields, options);
           break;
@@ -421,7 +465,14 @@ async function run(strip = false) {
         default: result = await processImage(file, options);
       }
       signal.throwIfAborted();
-      present(result, elapsed, options.name);
+      if (skipped?.length) {
+        $('skipped').hidden = false;
+        $('skipped').open = !result;
+        $('skipped').querySelector('summary').textContent = '已跳过 ' + skipped.length + ' 个文件，查看原因';
+        $('skipped').querySelector('p').textContent = skipped.join('\n');
+        if (!result) return message('没有成功处理的文件，未生成 ZIP。', true);
+      }
+      present(result, elapsed, options.name, skipped?.length);
     }
     message('');
     $('result').scrollIntoView({ block: 'nearest' });
@@ -447,6 +498,8 @@ $('strip').onclick = () => run(true);
 $('clear').onclick = clearFiles;
 $('cancel').onclick = () => { job.abort(); message('正在取消…'); };
 drop.onclick = () => input.click();
+$('append').onclick = () => $('more').click();
+$('more').onchange = () => { addFiles($('more').files, true); $('more').value = ''; };
 input.onchange = () => { addFiles(input.files); input.value = ''; };
 document.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 document.ondragleave = e => { if (!e.relatedTarget) drop.classList.remove('over'); };

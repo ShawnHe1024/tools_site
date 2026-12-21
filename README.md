@@ -39,7 +39,7 @@
 | [图片拼接](https://tools.hexiangup.com/sites/files/#join) | 多选图片，调整顺序，纵向等宽或横向等高拼接，可设置白色间距。 |
 | [图片裁剪](https://tools.hexiangup.com/sites/files/#crop) | 在原图上拖选，或输入像素位置和尺寸。 |
 | [图片转 PDF](https://tools.hexiangup.com/sites/files/#images-pdf) | 调整页序后按图片大小或 A4 导出，一图一页。图片使用白底 JPEG。 |
-| [元信息处理](https://tools.hexiangup.com/sites/files/#metadata) | 拖入文件自动提取，支持导出原始 JSON、修改字段或清除元信息后另存。旧的 `#clean` 链接会跳转到这里。 |
+| [元信息处理](https://tools.hexiangup.com/sites/files/#metadata) | 拖入一个或多个文件自动提取，支持导出原始 JSON、统一设置或清除元信息，多文件打包下载 ZIP。旧的 `#clean` 链接会跳转到这里。 |
 
 图片压缩、拼接、裁剪和转 PDF 支持静态 JPG、PNG、WebP 和浏览器可解码的 AVIF，动画只会保留静态画面。压缩请比较实际体积和质量，已经高度压缩的文件可能不会变小。
 
@@ -47,7 +47,13 @@
 
 ### 元信息处理
 
-每次选择一个文件。展开「查看原始元信息」检查提取结果。「导出 JSON」保存原文件的属性，可能包含作者、时间和定位，分享前请检查。修改字段后点击「写入元信息」，或直接点击「清除元信息」生成不带原文件名的副本。两种操作都从所选原件开始。要检查副本，可将下载的文件重新拖入页面。
+拖入文件或点击多选，也可用「继续添加」补充文件。展开「查看原始元信息」可逐个检查。「导出 JSON」保存原文件的属性，多文件时导出一个数组，可能包含作者、时间和定位，分享前请检查。
+
+- **单个文件**可修改字段后点击「写入元信息」，或点击「清除元信息」生成不带原文件名的副本。
+- **批量写入**只显示可处理文件共同支持的字段。例如只填写作者，标题等留空的字段沿用各自的值。点击「批量写入并打包」，副本带有序号，同名文件可以一起下载。
+- **批量清除**会忽略表单内容。点击「批量清除并打包」，副本按列表顺序命名为 `clean-001.jpg` 等。
+
+批量处理完成后点击「下载 ZIP」。压缩包只含成功处理的副本。只读文件、损坏文件和单个超过 500 MiB 的视频会被跳过，页面会列出原因。大视频请单独处理。每次操作均从原件开始。
 
 | 文件 | 可设置的字段 | 清除范围及限制 |
 | --- | --- | --- |
@@ -74,7 +80,7 @@
 
 仓库已包含 [静态依赖](./sites/files/vendor/)，普通开发和发布无需安装 Node.js。只有升级依赖时才需要在 [scripts/files](./scripts/files/) 中用 Node.js 24 执行 `npm ci --ignore-scripts` 和 `npm run build`。依赖变更后一起提交锁文件、静态文件和许可证。不要提交 `node_modules/`。
 
-- [docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[docx](https://github.com/dolanmiu/docx)、[JSZip](https://github.com/Stuk/jszip) 和 [pdf-lib](https://github.com/Hopding/pdf-lib) 使用浏览器构建。[许可说明](./sites/files/vendor/documents.LICENSE.txt)
+- [docx-preview](https://github.com/VolodymyrBaydalka/docxjs)、[docx](https://github.com/dolanmiu/docx)、[JSZip](https://github.com/Stuk/jszip)、[fflate](https://github.com/101arrowz/fflate) 和 [pdf-lib](https://github.com/Hopding/pdf-lib) 使用浏览器构建。[许可说明](./sites/files/vendor/documents.LICENSE.txt)
 - [ExifReader 4.58.0 源码包](https://registry.npmjs.org/exifreader/-/exifreader-4.58.0.tgz) 用于读取图片元信息。[MPL 2.0](./sites/files/vendor/exifreader.LICENSE.txt)
 - [PDF.js](https://github.com/mozilla/pdf.js) 的脚本、Worker、字符映射、标准字体和解码器来自 `pdfjs-dist`。[许可证及资源](./sites/files/vendor/pdfjs/)
 - [Mediabunny 1.66.8 源码包](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) 包含原始源码，本站采用其中的浏览器发行版。[MPL 2.0](./sites/files/vendor/mediabunny.LICENSE.txt)

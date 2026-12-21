@@ -9,6 +9,7 @@
     "docx-preview": "0.4.1",
     "esbuild": "0.28.2",
     "exifreader": "4.58.0",
+    "fflate": "0.8.4",
     "jszip": "3.10.2",
     "mediabunny": "1.66.8",
     "pdf-lib": "1.17.1",

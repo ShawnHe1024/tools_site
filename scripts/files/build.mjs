@@ -8,6 +8,7 @@ for (const [name, entry] of Object.entries({
   'word': 'export { renderAsync } from "docx-preview"',
   'exifreader': 'export { load } from "exifreader"',
   'jszip': 'export { default } from "jszip"',
+  'zip': 'export { Zip, ZipPassThrough } from "fflate"',
   'pdf-lib': 'export { PDFDocument, PDFName, PDFRawStream, PDFRef, PDFArray, PDFDict } from "pdf-lib"',
   'pdf-docx': 'export { Document, ImageRun, Packer, Paragraph } from "docx"'
 })) {

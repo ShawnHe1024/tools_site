@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; font-src 'self' data: blob:; worker-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
   <title>文件处理 · Shawn</title>
   <link rel="icon" href="../../assets/mark.svg">
-  <link rel="stylesheet" href="./files.css?v=2">
-  <script type="module" src="./files.js?v=2"></script>
+  <link rel="stylesheet" href="./files.css?v=3">
+  <script type="module" src="./files.js?v=3"></script>
 </head>
 <body>
   <header>
@@ -44,7 +44,14 @@
         </div>
       </nav>
       <section aria-labelledby="heading">
-        <div class="row"><h2 id="heading"></h2><button id="clear" class="plain" hidden>清空</button></div>
+        <div class="row">
+          <h2 id="heading"></h2>
+          <div>
+            <input type="file" id="more" multiple hidden>
+            <button id="append" class="plain" hidden>继续添加</button>
+            <button id="clear" class="plain" hidden>清空</button>
+          </div>
+        </div>
         <p id="intro"></p>
         <input type="file" id="input" hidden>
         <button type="button" id="drop">
@@ -58,6 +65,7 @@
           </svg>
           <strong>拖入文件，或<span>点击选择</span></strong><small></small>
         </button>
+        <p id="batchInfo" hidden></p>
         <ol id="list" aria-label="待处理文件"></ol>
         <div id="cropper" hidden>
           <div id="surface"><img id="source" alt="原图"><div id="box"></div></div>
@@ -84,9 +92,11 @@
         <div id="metadataPanel" hidden>
           <details id="original">
             <summary>查看原始元信息</summary>
+            <select id="inspect" aria-label="查看文件的原始元信息" hidden></select>
             <dl id="properties"></dl>
           </details>
           <a id="report" class="plain">导出 JSON</a>
+          <p id="batchNote" hidden>只显示可处理文件的共同字段。留空保留各自原值。</p>
           <fieldset id="fields" aria-label="设置元信息"></fieldset>
         </div>
         <p id="hint"></p>
@@ -97,6 +107,7 @@
         </div>
         <progress max="1" hidden></progress>
         <p id="status" role="status"></p>
+        <details id="skipped" hidden><summary></summary><p></p></details>
         <div id="result" hidden>
           <div class="row">
             <div><strong id="outName"></strong><p id="summary"></p></div>
