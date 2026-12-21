@@ -1,6 +1,6 @@
 # Shawn 的小站
 
-[打开导航页](https://tools.hexiangup.com/) · [竹笛指法练习](https://tools.hexiangup.com/dizi.html) · [内容处理](https://tools.hexiangup.com/sites/tools/) · [文件处理](https://tools.hexiangup.com/sites/files/) · [HTTP 调试](https://tools.hexiangup.com/sites/http/)
+[打开导航页](https://tools.hexiangup.com/) · [竹笛指法练习](https://tools.hexiangup.com/dizi.html) · [内容处理](https://tools.hexiangup.com/sites/tools/) · [文件处理](https://tools.hexiangup.com/sites/files/) · [网络工具](https://tools.hexiangup.com/sites/network/)
 
 这里放自己做的小网站。首页是静态 HTML，每个小站有独立地址，可以直接收藏或分享。修改首页和普通 HTML 页面无需安装依赖。
 
@@ -89,9 +89,21 @@
 - [PDF.js](https://github.com/mozilla/pdf.js) 的脚本、Worker、字符映射、标准字体和解码器来自 `pdfjs-dist`。[许可证及资源](./sites/files/vendor/pdfjs/)
 - [Mediabunny 1.66.8 源码包](https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz) 包含原始源码，本站采用其中的浏览器发行版。[MPL 2.0](./sites/files/vendor/mediabunny.LICENSE.txt)
 
-## HTTP 调试
+## 网络工具
 
-[打开 HTTP 调试](https://tools.hexiangup.com/sites/http/)。第一次使用可直接点「发送」，示例会读取[本站的 JSON 文件](./sites/http/example.json)。也可以用 `Ctrl + Enter` 或 `⌘ + Enter` 发送。打开页面、切换请求和查看历史都不会自动发出接口请求。
+[打开网络工具](https://tools.hexiangup.com/sites/network/)。顶部标签可在 [HTTP 调试](https://tools.hexiangup.com/sites/network/#http)、[IP 查询](https://tools.hexiangup.com/sites/network/#ip) 和 [域名查询](https://tools.hexiangup.com/sites/network/#domain) 之间切换。旧的 `/sites/http/` 地址会自动跳转到这里的 HTTP 调试，原有本地数据保持不变。
+
+| 工具 | 使用说明 |
+| --- | --- |
+| [HTTP 调试](https://tools.hexiangup.com/sites/network/#http) | 调试接口，管理请求集合、环境变量、cURL 互导、Postman/Bruno 迁移和本地历史。 |
+| [IP 查询](https://tools.hexiangup.com/sites/network/#ip) | 查询任意公网 IPv4 / IPv6 或一键检测本机公网 IP，显示国家/省市地址、经纬度地图、时区、ASN 运营商、反向解析 (PTR) 与 RDAP 网段分配。私网与保留地址在本地直接识别。 |
+| [域名查询](https://tools.hexiangup.com/sites/network/#domain) | 支持粘贴完整网址、子域名或国际化域名（IDN）。同步查询 WHOIS / RDAP 注册信息（注册商、时间、剩余天数、EPP 状态、NS、DNSSEC）、DNS 记录（A/AAAA/CNAME/NS/MX/TXT/SOA）以及每个解析 IP 的归属地址和运营商。 |
+
+打开页面和切换标签不会自动发出外部查询请求。点击查询后由浏览器直连公开接口（GeoIP、DoH、RDAP / WHOIS），不经过本站服务器。
+
+### HTTP 调试
+
+第一次使用可直接点「发送」，示例会读取[本站的 JSON 文件](./sites/network/example.json)。也可以用 `Ctrl + Enter` 或 `⌘ + Enter` 发送。打开页面、切换请求和查看历史都不会自动发出接口请求。
 
 - **管理请求**。在集合里新建、重命名、移动、复制或删除请求。支持 GET、POST、PUT、PATCH、DELETE、HEAD 和 OPTIONS。参数会追加到地址已有的查询串，取消勾选可暂时停用某一行。
 - **配置环境**。在「环境变量」中添加 `baseUrl` 和 `token`，地址填 `{{baseUrl}}/users`，认证选择 Bearer Token 并填 `{{token}}`。变量在发送时按当前环境替换，也能用于请求头和请求体。另支持 Basic Auth、JSON、纯文本和 URL 编码表单。
@@ -101,11 +113,11 @@
 - **本地保存**。请求草稿、集合、环境、历史和上次选中的请求自动保存在当前浏览器的 [IndexedDB](https://developer.mozilla.org/zh-CN/docs/Web/API/IndexedDB_API)。请使用同一浏览器配置和本站 HTTPS 地址。数据不会跨设备同步，清除站点数据或结束隐私浏览会话可能丢失记录。若其他标签页先保存了修改，当前页会提示复制改动后刷新。
 - **敏感数据**。令牌、密码和响应以明文保留在本机，避免在共享设备上使用。删除请求不会删除历史。清理敏感数据时，请同时移除相关请求、变量并清空历史。
 
-网页请求受 [CORS](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/CORS) 限制。请求不携带浏览器 Cookie，不自动跟随重定向，请填写最终地址。HTTPS 页面访问 HTTP 接口也可能被拦截。
+网页请求受 [CORS](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/CORS) 限制。跨域调试请求仍在隔离沙盒页发送（隐藏本站域名），不携带浏览器 Cookie，不自动跟随重定向，请填写最终地址。HTTPS 页面访问 HTTP 接口也可能被拦截。
 
 ### 换浏览器或电脑
 
-1. 在原浏览器打开 [HTTP 调试](https://tools.hexiangup.com/sites/http/)，点「导入 / 导出」→「导出」。勾选需要的请求集合和环境。迁移全部集合和环境时保持全选即可。
+1. 在原浏览器打开 [HTTP 调试](https://tools.hexiangup.com/sites/network/#http)，点「导入 / 导出」→「导出」。勾选需要的请求集合和环境。迁移全部集合和环境时保持全选即可。
 2. 默认使用 [Postman Collection v2.1 和环境 JSON](https://learning.postman.com/docs/getting-started/importing-and-exporting/exporting-data/)，也可以选择 [Bruno JSON](https://docs.usebruno.com/get-started/import-export-data/export-collections)。选一项下载一个 JSON，选多项下载 ZIP。ZIP 只包含单独的 JSON 文件，给其他客户端使用时先解压。
 3. 在新浏览器打开同一工具，点「导入 / 导出」→「导入」。拖入 ZIP 或多选 JSON。预览新增的名称和数量后，点「确认导入」。同名集合和环境追加编号，原有数据保留。检查当前环境、请求地址和认证信息再发送。
 
@@ -115,10 +127,16 @@
 - 导入时，嵌套文件夹路径并入请求名，Postman 集合变量成为独立环境。工具一次使用一个环境，如需叠加变量请手动合并。原客户端未导出的秘密值需要重新填写。
 - 不导入或执行脚本、测试。遇到不支持的请求体（如文件上传）或认证方式（如 OAuth 2.0）会提示并停止该批导入。每批 JSON 合计最多 20 MiB，按解压后大小计算。导入后最多 1,000 个集合、1,000 个环境和 5,000 个请求。
 
+### IP 查询与域名查询
+
+- **IP 查询**内置多源自动切换（`ipwho.is` → `freeipapi.com` → `ip.sb` → `geojs.io`），并并行补充 DoH 反向解析 (PTR) 与 `rdap.org` 网段分配信息。私有地址、回环地址和保留网段在本地直接识别，不发出外部请求。
+- **域名查询**按完整主机名通过 DoH（`Cloudflare` → `Google` → `AliDNS` 自动回退）解析 DNS 记录，自动识别主域名并通过 IANA RDAP 引导、注册局 RDAP 与回退接口获取 WHOIS 注册信息，同时为解析出的 IP 批量查询归属地址与运营商。部分未开放公开 RDAP 的国家后缀（如 `.cn`、`.jp`）会提示本地 `whois` 命令，同时保留完整的 DNS 与 IP 地址展示。
+- 支持通过 URL 哈希分享查询，例如 `#ip?q=1.1.1.1` 或 `#domain?q=github.com`。在域名查询中可一键跳转到任意解析 IP 的详情页，或在 HTTP 调试中创建对应请求草稿。
+
 <details>
 <summary>本地测试与 ZIP 依赖</summary>
 
-在仓库根目录用 Node.js 24 执行 `node --test scripts/http-*.test.mjs`。静态站点无需构建。ZIP 使用本地打包的 [fflate 0.8.4](./sites/http/vendor/fflate.LICENSE.txt)。如需重新打包，在空目录执行以下命令，再将两个文件放入 `sites/http/vendor/`。
+在仓库根目录用 Node.js 执行 `node --test scripts/http-*.test.mjs scripts/network-*.test.mjs`。静态站点无需构建。ZIP 使用本地打包的 [fflate 0.8.4](./sites/network/vendor/fflate.LICENSE.txt)。如需重新打包，在空目录执行以下命令，再将两个文件放入 `sites/network/vendor/`。
 
 ```sh
 npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund fflate@0.8.4 esbuild@0.28.2

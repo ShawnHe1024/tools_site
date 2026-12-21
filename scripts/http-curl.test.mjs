@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCurl, toCurl } from '../sites/http/curl.js';
-import { buildRequest } from '../sites/http/request.js';
+import { parseCurl, toCurl } from '../sites/network/curl.js';
+import { buildRequest } from '../sites/network/request.js';
 
 const url = 'https://example.com/echo';
 function request(source) {

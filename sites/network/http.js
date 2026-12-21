@@ -579,7 +579,7 @@ async function openRequest() {
 function sending(busy) {
   $('send').hidden = busy;
   $('cancel').hidden = !busy;
-  for (const area of document.querySelectorAll('aside, .environments, .name, #method, #url, .request-tools, #fields')) {
+  for (const area of document.querySelectorAll('#httpPanel aside, .environments, #httpPanel .name, #method, #url, .request-tools, #fields')) {
     area.inert = busy;
   }
 }
@@ -697,7 +697,7 @@ $('send').onclick = send;
 $('cancel').onclick = () => controller.abort();
 document.addEventListener('keydown', event => {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.repeat &&
-      !$('workspace').inert && !document.querySelector('dialog[open]') &&
+      !$('httpPanel').hidden && !$('workspace').inert && !document.querySelector('dialog[open]') &&
       (event.target === document.body || $('request').contains(event.target))) {
     event.preventDefault();
     send();
@@ -740,4 +740,16 @@ async function start() {
   $('transfer').disabled = false;
 }
 
-start().catch(error => storageError('无法打开本地数据，请检查浏览器存储权限。' + error.message));
+const ready = start().catch(error => storageError('无法打开本地数据，请检查浏览器存储权限。' + error.message));
+
+export async function openInHttp(url, name = '') {
+  await ready;
+  if (!state || !active()) return;
+  const draft = newRequest(active().group);
+  draft.name = name || url;
+  draft.url = url;
+  create(draft);
+  $('url').focus();
+  $('requestNotice').classList.remove('error');
+  $('requestNotice').textContent = '已新建请求草稿，尚未发送。';
+}

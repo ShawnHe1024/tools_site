@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self' https:; frame-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>网络工具 · Shawn</title>
+  <meta name="description" content="浏览器网络工具集：HTTP 接口调试、IP 归属地址与网段查询、域名 WHOIS 与 DNS 解析查询。">
+  <link rel="icon" href="../../assets/mark.svg">
+  <link rel="stylesheet" href="./network.css">
+  <script defer src="./sender.js"></script>
+  <script type="module" src="./network.js"></script>
+</head>
+<body>
+  <header class="row">
+    <a class="brand" href="../../"><img src="../../assets/mark.svg" width="36" height="36" alt="">Shawn</a>
+    <a class="back" href="../../">← 小站导航</a>
+  </header>
+
+  <main>
+    <div class="title row">
+      <h1>网络工具</h1>
+      <span id="saved" role="status">正在读取本地数据…</span>
+      <div class="row environments" id="httpControls">
+        <select id="env" aria-label="当前环境"></select>
+        <button id="manage" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>
+          环境变量
+        </button>
+        <button id="transfer" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg>
+          导入 / 导出
+        </button>
+      </div>
+      <span class="privacy-note" id="lookupNote" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+        浏览器直连公开接口，不经本站服务器
+      </span>
+    </div>
+
+    <nav class="tool-nav" aria-label="选择网络工具">
+      <a href="#http" data-tool="http">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+        HTTP 调试
+      </a>
+      <a href="#ip" data-tool="ip">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.6-6-10.5a6 6 0 1 1 12 0C18 15.4 12 21 12 21Z"/><circle cx="12" cy="10.5" r="2.2"/></svg>
+        IP 查询
+      </a>
+      <a href="#domain" data-tool="domain">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="M4.2 11h13.6M11 3.5a11 11 0 0 1 0 15M11 3.5a11 11 0 0 0 0 15m5.5 1 4 4"/></svg>
+        域名查询
+      </a>
+    </nav>
+
+    <div id="httpPanel" class="tool-panel">
+      <div id="workspace" inert>
+        <aside>
+          <div class="tabs">
+            <button id="collections" aria-pressed="true">集合</button>
+            <button id="history" aria-pressed="false">历史记录</button>
+          </div>
+          <div id="library">
+            <div class="row new">
+              <button id="add">＋ 新建请求</button>
+              <button id="addGroup" title="新建集合" aria-label="新建集合">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M9 13h6m-3-3v6"/></svg>
+              </button>
+            </div>
+            <div id="tree"></div>
+          </div>
+          <div id="logs" hidden>
+            <div class="row"><small>最近 30 次</small><button class="plain danger" id="clear">清空</button></div>
+            <div id="entries"></div>
+          </div>
+        </aside>
+        <div class="editor">
+          <section id="request">
+            <div class="row name">
+              <input id="name" aria-label="请求名称" placeholder="未命名请求" maxlength="100">
+              <select id="group" aria-label="所属集合" title="移动到集合"></select>
+              <button class="plain" id="duplicate" title="复制为新请求" aria-label="复制为新请求">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H3V5q0-2 2-2h10v2"/></svg>
+              </button>
+              <button class="plain danger" id="remove" title="删除请求" aria-label="删除请求">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></svg>
+              </button>
+            </div>
+            <div class="row address">
+              <select id="method" aria-label="请求方法">
+                <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option>
+                <option>DELETE</option><option>HEAD</option><option>OPTIONS</option>
+              </select>
+              <input id="url" aria-label="请求地址" spellcheck="false" autocomplete="off" placeholder="https://api.example.com 或 {{baseUrl}}/users">
+              <button class="primary" id="send">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7 18-4-7-7-4 18-7ZM10 14 21 3"/></svg>
+                发送
+              </button>
+              <button id="cancel" class="danger" hidden>取消</button>
+            </div>
+            <div class="request-tools">
+              <div id="tabs" class="tabs">
+                <button data-tab="params">参数<small></small></button>
+                <button data-tab="headers">请求头<small></small></button>
+                <button data-tab="body">请求体<small></small></button>
+                <button data-tab="auth">认证<small></small></button>
+              </div>
+              <div class="row curl-actions">
+                <button id="importCurl" class="plain">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导入 cURL
+                </button>
+                <button id="copyCurl" class="plain" title="包含当前环境变量和认证信息">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>复制 cURL
+                </button>
+              </div>
+            </div>
+            <p id="requestNotice" role="status"></p>
+            <div id="fields">
+              <div id="params"></div>
+              <div id="headers" hidden></div>
+              <div id="body" hidden>
+                <p id="noBody">GET 和 HEAD 请求不发送请求体。</p>
+                <div id="bodyOptions">
+                  <div class="row">
+                    <select id="type" aria-label="请求体格式">
+                      <option value="none">无请求体</option><option value="json">JSON</option>
+                      <option value="text">纯文本</option><option value="form">表单 · x-www-form-urlencoded</option>
+                    </select>
+                  </div>
+                  <textarea id="payload" spellcheck="false" placeholder="输入请求体，支持 {{变量名}}" aria-label="请求体内容"></textarea>
+                  <div id="form"></div>
+                </div>
+              </div>
+              <div id="auth" hidden>
+                <select id="authType" aria-label="认证方式">
+                  <option value="none">无需认证</option><option value="bearer">Bearer Token</option><option value="basic">Basic Auth</option>
+                </select>
+                <div id="bearer"><input type="password" id="token" placeholder="Token 或 {{token}}" aria-label="Bearer Token" autocomplete="off"></div>
+                <div id="basic" class="row">
+                  <input id="user" placeholder="用户名" aria-label="用户名" autocomplete="off">
+                  <input type="password" id="password" placeholder="密码" aria-label="密码" autocomplete="off">
+                </div>
+              </div>
+            </div>
+          </section>
+          <section id="response">
+            <div class="row"><h2>响应</h2><div id="stats" class="row" role="status"></div></div>
+            <small id="origin"></small>
+            <div id="empty">
+              <svg viewBox="0 0 112 48" aria-hidden="true"><path stroke-dasharray="3 5" d="M3 25c16 22 55 14 48-1-8-15-28 6-7 15 12 5 27-2 35-11"/><path fill="#e0efe5" d="m71 14 34-11-10 29-9-10-6 6 2-9Z"/><path d="M82 19 105 3 86 22"/></svg>
+              <p>发送请求后，在这里查看响应</p>
+              <small>快捷发送 ⌘ / Ctrl + Enter</small>
+            </div>
+            <div id="result" hidden>
+              <div class="tabs" id="views">
+                <button data-view="pretty">格式化</button>
+                <button data-view="raw">原文</button>
+                <button data-view="headers">响应头</button>
+                <button id="copy" class="plain">复制</button>
+              </div>
+              <pre id="output" tabindex="0"></pre>
+            </div>
+          </section>
+        </div>
+      </div>
+      <footer>
+        请求、变量和历史（含令牌）以明文保存在此浏览器，请勿在共享设备上填写敏感信息。
+      </footer>
+    </div>
+
+    <div id="ipPanel" class="tool-panel lookup-panel" hidden>
+      <section class="lookup-search">
+        <form id="ipForm" class="search-bar" autocomplete="off">
+          <input id="ipQuery" type="text" spellcheck="false" autocomplete="off" aria-label="IP 地址" placeholder="输入 IPv4 或 IPv6 地址，例如 8.8.8.8 或 2606:4700:4700::1111">
+          <button type="submit" class="primary" id="ipSearch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+            查询
+          </button>
+          <button type="button" id="ipCancel" class="danger" hidden>取消</button>
+          <button type="button" id="ipMyBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/></svg>
+            查本机 IP
+          </button>
+        </form>
+        <div class="chips-row">
+          <span class="chips-label">示例</span>
+          <button type="button" class="chip" data-ip-sample="1.1.1.1">1.1.1.1</button>
+          <button type="button" class="chip" data-ip-sample="8.8.8.8">8.8.8.8</button>
+          <button type="button" class="chip" data-ip-sample="223.5.5.5">223.5.5.5</button>
+          <button type="button" class="chip" data-ip-sample="2001:4860:4860::8888">2001:4860:4860::8888</button>
+          <button type="button" class="chip" data-ip-sample="192.168.1.1">192.168.1.1</button>
+          <span class="recent-group" id="ipRecentWrap" hidden>
+            <span class="chips-sep" aria-hidden="true"></span>
+            <span class="chips-label">最近</span>
+            <span id="ipRecentList" class="chips-inline"></span>
+          </span>
+        </div>
+        <div class="lookup-status-row">
+          <p id="ipStatus" class="lookup-status" role="status"></p>
+          <button type="button" id="ipCrossAction" class="plain cross-link" hidden></button>
+        </div>
+      </section>
+
+      <section id="ipEmpty" class="lookup-empty">
+        <svg viewBox="0 0 112 72" aria-hidden="true">
+          <circle cx="56" cy="36" r="26" fill="#eaf3eb" stroke="none"/>
+          <path d="M56 16c-9.4 0-17 7.4-17 16.5C39 45.2 56 58 56 58s17-12.8 17-25.5C73 23.4 65.4 16 56 16Z" fill="#ffffff" stroke="#2c6950"/>
+          <circle cx="56" cy="32" r="5.5" fill="#d9ece0" stroke="#2c6950"/>
+          <path d="M22 50c7-3 15-4 22-3m24 0c7-1 15 0 22 3" stroke="#8ab69e" stroke-dasharray="3 5"/>
+        </svg>
+        <strong>查询任意 IPv4 / IPv6 的归属地址与网络信息</strong>
+        <p>显示国家/省市地址、经纬度地图、时区、ASN 运营商、反向解析 (PTR) 及网段分配 (RDAP)。</p>
+        <button type="button" class="primary" id="ipEmptyMyBtn">查询本机公网 IP</button>
+      </section>
+
+      <div id="ipResult" class="lookup-results" hidden>
+        <section class="result-hero">
+          <div class="hero-top">
+            <div class="hero-main">
+              <div class="hero-title-row">
+                <h2 id="ipHeroValue" class="mono-title"></h2>
+                <span id="ipVersionBadge" class="badge"></span>
+                <span id="ipScopeBadge" class="badge"></span>
+              </div>
+              <p id="ipHeroLocation" class="hero-location"></p>
+              <p id="ipHeroOrg" class="hero-sub"></p>
+            </div>
+            <div class="row hero-actions">
+              <button type="button" id="ipCopyAddr">复制 IP</button>
+              <button type="button" id="ipCopySummary">复制摘要</button>
+            </div>
+          </div>
+          <div id="ipSpecialBox" class="info-banner" hidden>
+            <strong id="ipSpecialTitle"></strong>
+            <p id="ipSpecialDesc"></p>
+          </div>
+        </section>
+
+        <div id="ipDetailGrid" class="detail-grid">
+          <section id="ipGeoCard" class="detail-card">
+            <div class="card-head">
+              <h3>地址信息</h3>
+              <span id="ipGeoSource" class="source-tag"></span>
+            </div>
+            <dl id="ipGeoList" class="kv-list"></dl>
+          </section>
+
+          <section id="ipNetCard" class="detail-card">
+            <div class="card-head">
+              <h3>网络与归属</h3>
+              <span id="ipPtrState" class="source-tag"></span>
+            </div>
+            <dl id="ipNetList" class="kv-list"></dl>
+          </section>
+        </div>
+
+        <section id="ipRdapCard" class="detail-card" hidden>
+          <div class="card-head">
+            <h3>网段分配（RDAP）</h3>
+            <span id="ipRdapState" class="source-tag"></span>
+          </div>
+          <dl id="ipRdapList" class="kv-list kv-wide"></dl>
+        </section>
+
+        <details id="ipRawDetails" class="raw-panel" hidden>
+          <summary>
+            <span>查看原始返回数据（JSON）</span>
+            <button type="button" class="plain" id="ipCopyRaw">复制 JSON</button>
+          </summary>
+          <pre id="ipRawOutput" tabindex="0"></pre>
+        </details>
+      </div>
+
+      <footer>
+        点击查询后由浏览器直连公开 GeoIP、DoH 与 RDAP 接口；IP 归属地址来自公开地理库估算，仅供参考。
+      </footer>
+    </div>
+
+    <div id="domainPanel" class="tool-panel lookup-panel" hidden>
+      <section class="lookup-search">
+        <form id="domainForm" class="search-bar" autocomplete="off">
+          <input id="domainQuery" type="text" spellcheck="false" autocomplete="off" aria-label="域名或网址" placeholder="输入域名或网址，例如 github.com 或 tools.hexiangup.com">
+          <button type="submit" class="primary" id="domainSearch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+            查询
+          </button>
+          <button type="button" id="domainCancel" class="danger" hidden>取消</button>
+        </form>
+        <div class="chips-row">
+          <span class="chips-label">示例</span>
+          <button type="button" class="chip" data-domain-sample="tools.hexiangup.com">tools.hexiangup.com</button>
+          <button type="button" class="chip" data-domain-sample="github.com">github.com</button>
+          <button type="button" class="chip" data-domain-sample="cloudflare.com">cloudflare.com</button>
+          <button type="button" class="chip" data-domain-sample="example.com">example.com</button>
+          <span class="recent-group" id="domainRecentWrap" hidden>
+            <span class="chips-sep" aria-hidden="true"></span>
+            <span class="chips-label">最近</span>
+            <span id="domainRecentList" class="chips-inline"></span>
+          </span>
+        </div>
+        <div class="lookup-status-row">
+          <p id="domainStatus" class="lookup-status" role="status"></p>
+          <button type="button" id="domainCrossAction" class="plain cross-link" hidden></button>
+        </div>
+      </section>
+
+      <section id="domainEmpty" class="lookup-empty">
+        <svg viewBox="0 0 112 72" aria-hidden="true">
+          <circle cx="56" cy="36" r="26" fill="#eaf3eb" stroke="none"/>
+          <circle cx="56" cy="36" r="18" fill="#ffffff" stroke="#2c6950"/>
+          <path d="M38 36h36M56 18c5.2 4.8 8 11.2 8 18s-2.8 13.2-8 18c-5.2-4.8-8-11.2-8-18s2.8-13.2 8-18Z" stroke="#2c6950"/>
+          <path d="M41.5 26.5c4.5 2.2 9.4 3.3 14.5 3.3s10-1.1 14.5-3.3M41.5 45.5c4.5-2.2 9.4-3.3 14.5-3.3s10 1.1 14.5 3.3" stroke="#7ea992"/>
+        </svg>
+        <strong>一站查看域名 WHOIS、解析 IP 与归属地址</strong>
+        <p>支持直接粘贴网址或子域名；同步查询 WHOIS/RDAP 注册详情、A/AAAA/CNAME/MX/NS/TXT 解析记录及每个 IP 的地理位置与运营商。</p>
+      </section>
+
+      <div id="domainResult" class="lookup-results" hidden>
+        <section class="result-hero">
+          <div class="hero-top">
+            <div class="hero-main">
+              <div class="hero-title-row">
+                <h2 id="domainHeroValue" class="mono-title"></h2>
+                <span id="domainStatusBadge" class="badge"></span>
+                <span id="domainApexBadge" class="badge badge-muted" hidden></span>
+              </div>
+              <p id="domainHeroMeta" class="hero-sub"></p>
+            </div>
+            <div class="row hero-actions">
+              <button type="button" id="domainCopySummary">复制摘要</button>
+              <button type="button" id="domainOpenHttp">在 HTTP 调试中打开</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="domainWhoisCard" class="detail-card">
+          <div class="card-head">
+            <h3>WHOIS 注册信息</h3>
+            <span id="domainWhoisSource" class="source-tag"></span>
+          </div>
+          <div id="domainWhoisNotice" class="info-banner" hidden>
+            <strong id="domainWhoisNoticeTitle"></strong>
+            <p id="domainWhoisNoticeText"></p>
+            <div class="row banner-actions" id="domainWhoisNoticeActions"></div>
+          </div>
+          <dl id="domainWhoisList" class="kv-list kv-wide"></dl>
+          <div id="domainEppWrap" class="sub-block" hidden>
+            <h4>域名状态（EPP）</h4>
+            <div id="domainEppList" class="tag-list"></div>
+          </div>
+          <div id="domainNsWrap" class="sub-block" hidden>
+            <h4>权威域名服务器（Name Servers）</h4>
+            <div id="domainNsList" class="tag-list"></div>
+          </div>
+          <details id="domainRawDetails" class="raw-panel raw-inline" hidden>
+            <summary>
+              <span>查看原始 WHOIS / RDAP 数据（JSON）</span>
+              <button type="button" class="plain" id="domainCopyRaw">复制 JSON</button>
+            </summary>
+            <pre id="domainRawOutput" tabindex="0"></pre>
+          </details>
+        </section>
+
+        <section id="domainIpCard" class="detail-card">
+          <div class="card-head">
+            <h3>解析 IP 与地址信息</h3>
+            <span id="domainIpCount" class="source-tag"></span>
+          </div>
+          <p id="domainCnameNote" class="cname-note" hidden></p>
+          <div id="domainIpList" class="ip-cards"></div>
+          <div id="domainIpMoreWrap" class="more-wrap" hidden>
+            <button type="button" id="domainIpMoreBtn"></button>
+          </div>
+        </section>
+
+        <section id="domainDnsCard" class="detail-card">
+          <div class="card-head">
+            <h3>全部 DNS 记录</h3>
+            <span id="domainDnsSource" class="source-tag"></span>
+          </div>
+          <div id="domainDnsFilters" class="dns-filters" role="group" aria-label="按记录类型筛选"></div>
+          <div class="table-wrap">
+            <table id="domainDnsTable" class="dns-table">
+              <thead>
+                <tr>
+                  <th>类型</th>
+                  <th>主机名</th>
+                  <th>TTL</th>
+                  <th>记录值</th>
+                  <th aria-label="操作"></th>
+                </tr>
+              </thead>
+              <tbody id="domainDnsBody"></tbody>
+            </table>
+          </div>
+          <p id="domainDnsEmpty" class="empty-inline" hidden>未查询到 DNS 记录。</p>
+        </section>
+      </div>
+
+      <footer>
+        点击查询后由浏览器直连公开 RDAP / WHOIS、DoH 与 GeoIP 接口。部分国家后缀（如 .cn、.jp）暂未开放浏览器可直连的公开 RDAP，仍可查看 DNS 解析与 IP 归属地址。
+      </footer>
+    </div>
+  </main>
+
+  <dialog id="transferDialog" aria-labelledby="transferTitle">
+    <div class="row"><h2 id="transferTitle">请求集合与环境</h2><button class="plain close" aria-label="关闭">×</button></div>
+    <div class="tabs">
+      <button id="exportTab" aria-pressed="true">导出</button>
+      <button id="importTab" aria-pressed="false">导入</button>
+    </div>
+    <div id="exportPane">
+      <div class="row format-row">
+        <label for="format">文件格式</label>
+        <select id="format">
+          <option value="postman">Postman v2.1 / 环境 JSON</option>
+          <option value="bruno">Bruno JSON</option>
+        </select>
+      </div>
+      <div class="row selection">
+        <label><input type="checkbox" id="selectAll"> 全选</label>
+        <small id="selectedCount"></small>
+      </div>
+      <div id="exportList" class="transfer-list"></div>
+      <p>选一项下载 JSON，多项打包为 ZIP。仅导出所选配置，不含响应和历史记录。</p>
+      <p class="caution">文件可能包含明文密码、令牌和变量值，请妥善保管。</p>
+    </div>
+    <div id="importPane" hidden>
+      <label class="drop" id="drop">
+        <input id="importFiles" type="file" accept=".json,.zip" multiple aria-label="选择集合或环境文件">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v5h16v-5"/></svg>
+        <strong>点击选择或拖入 JSON / ZIP</strong>
+        <small>支持多选，JSON 总计不超过 20 MiB</small>
+      </label>
+      <p>自动识别 Postman v2.1 和 Bruno 导出的集合、环境 JSON。导入只新增，同名自动编号，不运行脚本或发送请求。</p>
+      <div id="preview" hidden>
+        <strong>将新增以下内容</strong>
+        <div id="importList" class="transfer-list"></div>
+        <p id="importNotes"></p>
+        <small>导入后会选中首个新请求和首个新环境。发送前请核对地址和变量。</small>
+      </div>
+    </div>
+    <p id="transferError" class="error" role="alert"></p>
+    <button id="transferAction" class="primary"></button>
+  </dialog>
+  <dialog id="curlDialog" aria-labelledby="curlTitle">
+    <div class="row"><h2 id="curlTitle">导入 cURL</h2><button class="plain close" aria-label="关闭">×</button></div>
+    <p id="curlHelp"></p>
+    <textarea id="curlText" spellcheck="false" autocomplete="off" aria-label="cURL 命令" placeholder="curl 'https://api.example.com/users' -H 'Accept: application/json'"></textarea>
+    <p class="error" id="curlError" role="alert"></p>
+    <button id="confirmCurl" class="primary">导入为新请求</button>
+  </dialog>
+  <dialog id="environment" aria-labelledby="envTitle">
+    <div class="row"><h2 id="envTitle">环境变量</h2><button class="plain close" aria-label="关闭">×</button></div>
+    <div class="row">
+      <input id="envName" aria-label="环境名称" maxlength="60" placeholder="环境名称">
+      <button id="addEnv">＋ 新建环境</button><button class="plain danger" id="removeEnv">删除</button>
+    </div>
+    <p>在请求中用 {{变量名}} 引用当前环境的值，例如 {{baseUrl}}/users。变量保存在本机，未加密。</p>
+    <div id="variables"></div>
+    <button class="primary close">完成</button>
+  </dialog>
+  <dialog id="collection" aria-labelledby="groupTitle">
+    <div class="row"><h2 id="groupTitle"></h2><button class="plain close" aria-label="关闭">×</button></div>
+    <form id="groupForm">
+      <input id="groupName" aria-label="集合名称" placeholder="集合名称" autofocus required maxlength="60">
+      <div class="row"><button id="removeGroup" type="button" class="plain danger">删除集合</button><button class="primary">确定</button></div>
+    </form>
+  </dialog>
+  <dialog id="record" aria-labelledby="logTitle">
+    <div class="row"><h2 id="logTitle">历史记录</h2><button class="plain close" aria-label="关闭">×</button></div>
+    <p id="summary"></p>
+    <pre id="snapshot" tabindex="0"></pre>
+    <p>另存后可编辑，发送时使用当前环境的变量。</p>
+    <button class="primary" id="restore">另存为新请求</button>
+  </dialog>
+</body>
+</html>

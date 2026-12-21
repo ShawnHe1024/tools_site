@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exportCollection, exportEnvironment, importDocument } from '../sites/http/formats.js';
-import { choices, planImport, prepareExport, readFiles } from '../sites/http/transfer.js';
-import { buildRequest } from '../sites/http/request.js';
+import { exportCollection, exportEnvironment, importDocument } from '../sites/network/formats.js';
+import { choices, planImport, prepareExport, readFiles } from '../sites/network/transfer.js';
+import { buildRequest } from '../sites/network/request.js';
 
 const pair = (key, value, enabled = true) => ({ key, value, enabled });
 const env = { name: '开发', variables: [pair('baseUrl', 'https://example.com'), pair('token', 'sample'), pair('unused', 'no', false)] };
