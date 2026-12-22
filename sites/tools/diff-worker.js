@@ -3,7 +3,7 @@ import {
   compareContents,
   formatCanonicalJson,
   parseJsonLossless
-} from './diff-core.js';
+} from './diff-core.js?v=2';
 
 const STREAM_CHUNK = 2 * 1024 * 1024;
 const MAX_STREAM_DIFF_ROWS = 5000;

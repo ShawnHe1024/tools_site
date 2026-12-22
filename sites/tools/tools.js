@@ -1,8 +1,8 @@
-import { initDiffPanel } from './diff-ui.js';
-import { openLarge } from './large.js';
-import { initMarkdownPanel } from './markdown-ui.js';
-import { countTextStats } from './search-core.js';
-import { attachEditorSearch } from './search-ui.js';
+import { initDiffPanel } from './diff-ui.js?v=2';
+import { openLarge } from './large.js?v=2';
+import { initMarkdownPanel } from './markdown-ui.js?v=2';
+import { countTextStats } from './search-core.js?v=2';
+import { attachEditorSearch } from './search-ui.js?v=2';
 
 // 原 github.io 入口可能跳到自定义域名的 HTTP 地址。复制功能需要安全上下文。
 if (location.origin === 'http://tools.hexiangup.com') location.replace(location.href.replace(/^http:/, 'https:'));

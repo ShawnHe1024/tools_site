@@ -1,5 +1,5 @@
-import { renderMarkdown } from './markdown-core.js';
-import { escapeRegex } from './search-core.js';
+import { renderMarkdown } from './markdown-core.js?v=2';
+import { escapeRegex } from './search-core.js?v=2';
 
 function appendHighlighted(container, rawText, query) {
   container.replaceChildren();
@@ -59,7 +59,7 @@ export function openLarge(panel, file, kind = 'text') {
   const previewBox = get('.large-md-preview');
   const rowsBox = get('.rows');
   const arrayFile = isJson && file.name.toLowerCase().endsWith('.json');
-  const worker = new Worker(new URL('./large-worker.js', import.meta.url));
+  const worker = new Worker(new URL('./large-worker.js?v=2', import.meta.url));
   let current, stats, task, started, dirty;
   let lastEntries = [];
   let activeQuery = { mode: 'contains', key: '', term: '', caseSensitive: false, regex: false };

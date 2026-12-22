@@ -4,7 +4,7 @@ import {
   buildLineIndex,
   getLineSnippet,
   searchInText
-} from './search-core.js';
+} from './search-core.js?v=2';
 
 let cachedVersion = -1;
 let cachedText = '';

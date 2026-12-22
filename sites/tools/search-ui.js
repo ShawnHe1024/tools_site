@@ -9,7 +9,7 @@ import {
   replaceAllInText,
   replaceSingleMatch,
   searchInText
-} from './search-core.js';
+} from './search-core.js?v=2';
 
 const LIST_PAGE_SIZE = 50;
 
@@ -252,7 +252,7 @@ export function attachEditorSearch({
 
   function ensureWorker() {
     if (worker) return worker;
-    worker = new Worker(new URL('./search-worker.js', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./search-worker.js?v=2', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.type === 'searchResult') {
         if (data.id !== searchSeq || data.version !== docVersion) return;

@@ -1,8 +1,8 @@
 // Markdown 预览工具控制器：支持粘贴、拖入文件、分栏/编辑/预览切换、目录跳转、同步滚动、渐进渲染大文档与搜索替换。
-import { openLarge } from './large.js';
-import { parseMarkdown, renderBlock, renderFootnotes } from './markdown-core.js';
-import { countTextStats } from './search-core.js';
-import { attachEditorSearch } from './search-ui.js';
+import { openLarge } from './large.js?v=2';
+import { parseMarkdown, renderBlock, renderFootnotes } from './markdown-core.js?v=2';
+import { countTextStats } from './search-core.js?v=2';
+import { attachEditorSearch } from './search-ui.js?v=2';
 
 const BLOCK_BATCH = 160;
 const LARGE_LIMIT = 20 * 1024 * 1024;

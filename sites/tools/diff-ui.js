@@ -1,9 +1,9 @@
 // 多格式内容对比控制器：支持文本、JSON、JSONL、Markdown 一致性检测、可选差异高亮、
 // 双侧搜索、大文件流式比对、分页差异表与 Markdown 渲染态对比。
-import { compareContents, diffInlineTokens } from './diff-core.js';
-import { parseMarkdown, renderBlock, renderFootnotes } from './markdown-core.js';
-import { countTextStats } from './search-core.js';
-import { attachEditorSearch } from './search-ui.js';
+import { compareContents, diffInlineTokens } from './diff-core.js?v=2';
+import { parseMarkdown, renderBlock, renderFootnotes } from './markdown-core.js?v=2';
+import { countTextStats } from './search-core.js?v=2';
+import { attachEditorSearch } from './search-ui.js?v=2';
 
 const LARGE_LIMIT = 20 * 1024 * 1024;
 const WORKER_DIFF_THRESHOLD = 100 * 1024;
@@ -289,7 +289,7 @@ export function initDiffPanel({ panel, copyText, report }) {
 
   function ensureWorker() {
     if (worker) return worker;
-    worker = new Worker(new URL('./diff-worker.js', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./diff-worker.js?v=2', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.id !== seq) return;
       if (data.type === 'progress') {

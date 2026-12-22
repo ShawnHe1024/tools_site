@@ -77,7 +77,7 @@ button, select, form input, .commands input[type="text"], .search-bar input {
 }
 button:disabled { cursor: default; color: #8a978e; opacity: .7; }
 button:enabled:hover, select:hover,
-.commands button[aria-expanded="true"],
+.commands button[aria-expanded="true"]:not(.diff-toggle-inputs),
 .commands button[aria-pressed="true"],
 .side-toolbar button[aria-expanded="true"] {
   background: var(--mint);
