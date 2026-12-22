@@ -594,6 +594,16 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
 .md-empty { color: var(--muted); font-size: 14px; }
 
 /* 内容对比工具 */
+.diff-notice-bar {
+  padding: 9px var(--pad);
+  background: #f2f8f3;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.diff-notice-bar.error {
+  background: #fdf2f0;
+  color: #ad332b;
+}
 .diff-inputs {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -625,7 +635,9 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   white-space: nowrap;
 }
 .diff-side .search-bar { padding: 8px 12px; }
+.diff-side .pad { flex: 1; display: flex; flex-direction: column; }
 .diff-side textarea {
+  flex: 1;
   height: clamp(200px, 30vh, 360px);
   min-height: 170px;
   padding: 14px;
@@ -633,6 +645,7 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
 }
 .diff-side .hint strong { font-size: 15px; }
 .side-large-badge {
+  flex: 1;
   min-height: 170px;
   display: grid;
   align-content: center;

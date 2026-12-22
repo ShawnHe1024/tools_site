@@ -301,7 +301,7 @@ export function initDiffPanel({ panel, copyText, report }) {
         setBusy(false);
         const elapsed = ((performance.now() - compareStarted) / 1000).toFixed(2);
         lastResult = { ...data.result, elapsed };
-        renderResult();
+        renderResult(true);
       } else if (data.type === 'cancelled') {
         pendingFallback = null;
         setBusy(false);
@@ -323,7 +323,7 @@ export function initDiffPanel({ panel, copyText, report }) {
           if (result.error) return report(panel, result.error, true);
           const elapsed = ((performance.now() - compareStarted) / 1000).toFixed(2);
           lastResult = { ...result, elapsed };
-          renderResult();
+          renderResult(true);
           return;
         } catch (err) {
           setBusy(false);
@@ -400,7 +400,7 @@ export function initDiffPanel({ panel, copyText, report }) {
         if (result.error) return report(panel, result.error, true);
         const elapsed = ((performance.now() - compareStarted) / 1000).toFixed(2);
         lastResult = { ...result, elapsed };
-        renderResult();
+        renderResult(true);
       } catch (err) {
         report(panel, err.message || '对比失败', true);
       }
@@ -748,7 +748,7 @@ export function initDiffPanel({ panel, copyText, report }) {
     if (rowEl) rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
-  function renderResult() {
+  function renderResult(scrollToResult = false) {
     if (!lastResult) return;
     resultPanel.hidden = false;
     renderBanner(lastResult);
@@ -773,6 +773,9 @@ export function initDiffPanel({ panel, copyText, report }) {
       displayEntries = buildDisplayEntries(lastResult.rows);
       currentPage = 1;
       renderTablePage();
+    }
+    if (scrollToResult) {
+      resultPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }
 

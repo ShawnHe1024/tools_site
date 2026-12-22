@@ -7,8 +7,8 @@
   <title>内容处理 · Shawn</title>
   <meta name="description" content="纯浏览器内容处理工具：文本处理、JSON / JSONL 格式化与校验、Markdown 实时预览、多格式内容对比与强密码生成。">
   <link rel="icon" href="../../assets/mark.svg">
-  <link rel="stylesheet" href="./tools.css?v=2">
-  <script type="module" src="./tools.js?v=2"></script>
+  <link rel="stylesheet" href="./tools.css?v=3">
+  <script type="module" src="./tools.js?v=3"></script>
 </head>
 <body>
   <header>
@@ -84,7 +84,7 @@
 
     <section id="markdown" aria-label="Markdown 预览" hidden>
       <div class="toolbar">
-        <input type="file" hidden accept=".md,.markdown,.txt,.mdx">
+        <input type="file" hidden accept=".md,.markdown,.txt,.mdx,text/plain,text/markdown">
         <button type="button" class="open">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 20l3-9h16l-3 9Z"/></svg>
           选择文件
@@ -174,12 +174,13 @@
         <button type="button" class="diff-clear-all">清空两侧</button>
         <button type="button" class="diff-toggle-inputs" aria-expanded="true">收起输入区</button>
       </div>
+      <div class="diff-notice-bar" role="status"></div>
 
       <div class="diff-inputs">
         <div class="diff-side" data-side="left">
           <div class="side-toolbar">
             <span class="side-badge">基准 A</span>
-            <input type="file" hidden accept=".txt,.json,.jsonl,.md,.markdown,.mdx">
+            <input type="file" hidden accept=".txt,.json,.jsonl,.md,.markdown,.mdx,text/plain,application/json,text/markdown">
             <button type="button" class="side-open">选择文件</button>
             <span class="filename"></span>
             <button type="button" class="side-search" aria-expanded="false" title="搜索基准内容 (Ctrl+F)">
@@ -208,7 +209,7 @@
         <div class="diff-side" data-side="right">
           <div class="side-toolbar">
             <span class="side-badge">对比 B</span>
-            <input type="file" hidden accept=".txt,.json,.jsonl,.md,.markdown,.mdx">
+            <input type="file" hidden accept=".txt,.json,.jsonl,.md,.markdown,.mdx,text/plain,application/json,text/markdown">
             <button type="button" class="side-open">选择文件</button>
             <span class="filename"></span>
             <button type="button" class="side-search" aria-expanded="false" title="搜索对比内容 (Ctrl+F)">
@@ -237,7 +238,6 @@
 
       <div class="status diff-meta-bar">
         <label><input class="diff-force-large" type="checkbox">大文件流式对比（超过 20 MiB 自动启用）</label>
-        <span role="status"></span>
       </div>
 
       <div class="diff-progress" hidden>

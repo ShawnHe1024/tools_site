@@ -1,4 +1,4 @@
-import { initDiffPanel } from './diff-ui.js?v=2';
+import { initDiffPanel } from './diff-ui.js?v=3';
 import { openLarge } from './large.js?v=2';
 import { initMarkdownPanel } from './markdown-ui.js?v=2';
 import { countTextStats } from './search-core.js?v=2';
