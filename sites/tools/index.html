@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; worker-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; worker-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>内容处理 · Shawn</title>
+  <meta name="description" content="纯浏览器内容处理工具：文本处理、JSON / JSONL 格式化与校验、Markdown 实时预览、多格式内容对比与强密码生成。">
   <link rel="icon" href="../../assets/mark.svg">
   <link rel="stylesheet" href="./tools.css">
-  <script src="./large.js" defer></script>
-  <script src="./tools.js" defer></script>
+  <script type="module" src="./tools.js"></script>
 </head>
 <body>
   <header>
@@ -33,6 +33,14 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H7q-2 0-2 3v3q0 3-3 3 3 0 3 3v3q0 3 2 3h2M15 3h2q2 0 2 3v3q0 3 3 3-3 0-3 3v3q0 3-2 3h-2"/></svg>
         JSON / JSONL
       </a>
+      <a href="#markdown">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M6.5 15.5v-7l3 3.8 3-3.8v7m4.5-4.2v4.2m-2-2 2 2 2-2"/></svg>
+        Markdown 预览
+      </a>
+      <a href="#diff">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/><path d="M5.5 9h3m-3 4h3m7-4h3m-1.5-1.5v3m-1.5 3.5h3"/></svg>
+        内容对比
+      </a>
       <a href="#password">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 14a6 6 0 1 0-3-3l-8 8v3h4v-3h3v-3h2Z"/><circle cx="16.5" cy="7.5" r="1"/></svg>
         强密码
@@ -47,13 +55,13 @@
         <button data-op="sort">按行排序</button>
         <button data-op="upper">转大写</button>
         <button data-op="lower">转小写</button>
-        <button aria-expanded="false" aria-controls="replace" id="toggle">查找替换</button>
+        <button type="button" class="search-btn" aria-expanded="false" title="搜索 (Ctrl+F)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          搜索
+        </button>
+        <button type="button" aria-expanded="false" id="toggle">查找替换</button>
+        <button type="button" class="to-diff" title="发送到内容对比">去对比</button>
       </div>
-      <form id="replace" hidden autocomplete="off">
-        <input aria-label="查找内容" placeholder="查找内容" required spellcheck="false">
-        <input aria-label="替换为" placeholder="替换为（留空即删除）" spellcheck="false">
-        <button>全部替换</button>
-      </form>
     </section>
 
     <section id="json" aria-label="JSON 和 JSONL 处理" hidden>
@@ -66,24 +74,248 @@
         <button data-op="pretty">格式化</button>
         <button data-op="compact">压缩</button>
         <button data-op="convert">转 JSONL</button>
+        <button type="button" class="search-btn" aria-expanded="false" title="搜索 (Ctrl+F)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          搜索
+        </button>
+        <button type="button" class="to-diff" title="发送到内容对比">去对比</button>
+      </div>
+    </section>
+
+    <section id="markdown" aria-label="Markdown 预览" hidden>
+      <div class="toolbar">
+        <input type="file" hidden accept=".md,.markdown,.txt,.mdx">
+        <button type="button" class="open">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 20l3-9h16l-3 9Z"/></svg>
+          选择文件
+        </button>
+        <span class="filename"></span>
+        <button type="button" class="undo" disabled title="撤销上一次工具操作">撤销</button>
+        <button type="button" class="clear">清空</button>
+        <button type="button" class="download">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>
+          下载 .md
+        </button>
+        <button type="button" class="copy primary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>
+          复制源码
+        </button>
+      </div>
+      <div class="commands md-commands">
+        <div class="seg" role="group" aria-label="视图模式">
+          <button type="button" data-md-mode="split" aria-pressed="true">分栏预览</button>
+          <button type="button" data-md-mode="edit" aria-pressed="false">仅编辑</button>
+          <button type="button" data-md-mode="preview" aria-pressed="false">仅预览</button>
+        </div>
+        <button type="button" class="md-search-btn" aria-expanded="false" title="搜索与替换 (Ctrl+F)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          搜索替换
+        </button>
+        <button type="button" class="md-toc-toggle" aria-expanded="false" disabled>目录</button>
+        <label class="cmd-check"><input type="checkbox" class="md-sync-scroll" checked>同步滚动</label>
+        <button type="button" class="md-copy-html" disabled>复制 HTML</button>
+        <button type="button" class="md-export-html" disabled>导出 HTML</button>
+        <button type="button" class="md-to-diff" disabled title="发送到内容对比">去对比</button>
+      </div>
+      <div class="md-workspace" data-mode="split">
+        <aside class="md-toc" hidden aria-label="文章目录">
+          <div class="md-toc-head">目录大纲</div>
+          <div class="md-toc-list"></div>
+        </aside>
+        <div class="md-editor-pane pad">
+          <textarea aria-label="Markdown 源码" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder=" "></textarea>
+          <div class="hint" aria-hidden="true">
+            <svg viewBox="0 0 84 72">
+              <path d="M13 30q-7 29 26 35t34-26Q69 9 42 9T13 30" fill="#e8f1e9" stroke="none"/>
+              <g transform="rotate(-9 38 35)">
+                <path d="M26 11h22l11 11v31q0 4-4 4H26q-4 0-4-4V15q0-4 4-4Z" fill="white"/>
+                <path d="M48 11v11h11M30 28h17M30 36h13M30 44h9"/>
+              </g>
+              <circle cx="56" cy="51" r="14" fill="#ffdfac"/>
+              <path d="M56 58V44m-6 6 6-6 6 6M9 16l5 4M18 8l2 6M68 25l5-4"/>
+            </svg>
+            <strong>拖入 Markdown 文件</strong>
+            <span>也可以点击这里，直接输入或粘贴</span>
+          </div>
+        </div>
+        <div class="md-preview-pane">
+          <div class="md-preview-empty">
+            <strong>实时 Markdown 预览</strong>
+            <span>在左侧输入或直接粘贴（Ctrl+V），或拖入 .md / .markdown 文件即可渲染</span>
+          </div>
+          <article class="md-preview"></article>
+          <div class="md-preview-more" hidden>
+            <span class="md-more-info"></span>
+            <button type="button" class="md-load-more">加载更多</button>
+            <button type="button" class="md-load-all">渲染全部</button>
+          </div>
+        </div>
+      </div>
+      <div class="status">
+        <span class="stats"></span>
+        <label><input class="force-large" type="checkbox">大文件模式（超过 20 MiB 自动启用）</label>
+        <span role="status"></span>
+      </div>
+    </section>
+
+    <section id="diff" aria-label="内容对比" hidden>
+      <div class="commands diff-commands">
+        <select class="diff-format" aria-label="对比格式">
+          <option value="text">文本</option>
+          <option value="json">JSON</option>
+          <option value="jsonl">JSONL</option>
+          <option value="markdown">Markdown</option>
+        </select>
+        <select class="diff-mode" aria-label="对比方式"></select>
+        <input type="text" class="diff-key-field" placeholder="匹配字段，如 id" aria-label="JSONL 匹配字段" autocomplete="off" spellcheck="false" hidden>
+        <button type="button" class="diff-run primary">开始对比</button>
+        <button type="button" class="diff-cancel" hidden>取消</button>
+        <button type="button" class="diff-swap">交换 A ↔ B</button>
+        <button type="button" class="diff-clear-all">清空两侧</button>
+        <button type="button" class="diff-toggle-inputs" aria-expanded="true">收起输入区</button>
+      </div>
+
+      <div class="diff-inputs">
+        <div class="diff-side" data-side="left">
+          <div class="side-toolbar">
+            <span class="side-badge">基准 A</span>
+            <input type="file" hidden accept=".txt,.json,.jsonl,.md,.markdown,.mdx">
+            <button type="button" class="side-open">选择文件</button>
+            <span class="filename"></span>
+            <button type="button" class="side-search" aria-expanded="false" title="搜索基准内容 (Ctrl+F)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              搜索
+            </button>
+            <button type="button" class="side-clear">清空</button>
+          </div>
+          <div class="pad">
+            <textarea aria-label="基准内容 A" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder=" "></textarea>
+            <div class="hint" aria-hidden="true">
+              <strong>拖入基准文件 A</strong>
+              <span>支持 TXT / JSON / JSONL / MD，或直接粘贴</span>
+            </div>
+          </div>
+          <div class="side-large-badge" hidden>
+            <strong>大文件流式对比模式</strong>
+            <span class="side-large-name"></span>
+            <button type="button" class="side-large-clear">清除文件</button>
+          </div>
+          <div class="side-footer">
+            <span class="side-stats stats"></span>
+          </div>
+        </div>
+
+        <div class="diff-side" data-side="right">
+          <div class="side-toolbar">
+            <span class="side-badge">对比 B</span>
+            <input type="file" hidden accept=".txt,.json,.jsonl,.md,.markdown,.mdx">
+            <button type="button" class="side-open">选择文件</button>
+            <span class="filename"></span>
+            <button type="button" class="side-search" aria-expanded="false" title="搜索对比内容 (Ctrl+F)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              搜索
+            </button>
+            <button type="button" class="side-clear">清空</button>
+          </div>
+          <div class="pad">
+            <textarea aria-label="对比内容 B" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder=" "></textarea>
+            <div class="hint" aria-hidden="true">
+              <strong>拖入对比文件 B</strong>
+              <span>支持 TXT / JSON / JSONL / MD，或直接粘贴</span>
+            </div>
+          </div>
+          <div class="side-large-badge" hidden>
+            <strong>大文件流式对比模式</strong>
+            <span class="side-large-name"></span>
+            <button type="button" class="side-large-clear">清除文件</button>
+          </div>
+          <div class="side-footer">
+            <span class="side-stats stats"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="status diff-meta-bar">
+        <label><input class="diff-force-large" type="checkbox">大文件流式对比（超过 20 MiB 自动启用）</label>
+        <span role="status"></span>
+      </div>
+
+      <div class="diff-progress" hidden>
+        <progress max="100" value="0" aria-label="对比进度"></progress>
+        <span class="diff-progress-text"></span>
+      </div>
+
+      <div class="diff-result" hidden>
+        <div class="diff-banner" role="region" aria-label="一致性对比结果"></div>
+        <div class="diff-controls">
+          <label class="diff-highlight-label">
+            <input type="checkbox" class="diff-highlight-toggle" checked>
+            高亮不同点
+          </label>
+          <div class="seg diff-view-switch" role="group" aria-label="展示布局">
+            <button type="button" data-diff-layout="split" aria-pressed="true">并排</button>
+            <button type="button" data-diff-layout="unified" aria-pressed="false">合并</button>
+          </div>
+          <label><input type="checkbox" class="diff-only-toggle">仅看差异</label>
+          <div class="diff-text-opts">
+            <label><input type="checkbox" class="diff-ignore-eol" checked>忽略换行符</label>
+            <label><input type="checkbox" class="diff-ignore-ws">忽略首尾空格</label>
+            <label><input type="checkbox" class="diff-ignore-case">忽略大小写</label>
+          </div>
+          <div class="diff-hunk-nav">
+            <button type="button" class="diff-hunk-prev" disabled>上一处</button>
+            <span class="diff-hunk-pos">0 处差异</span>
+            <button type="button" class="diff-hunk-next" disabled>下一处</button>
+          </div>
+          <button type="button" class="diff-copy-report">复制差异</button>
+        </div>
+
+        <details class="diff-json-paths" open hidden>
+          <summary></summary>
+          <div class="diff-json-paths-list"></div>
+        </details>
+
+        <div class="diff-viewport diff-highlighted">
+          <div class="diff-table-wrap"></div>
+          <div class="diff-rendered-wrap" hidden>
+            <div class="diff-md-pane diff-md-left">
+              <div class="diff-md-head">基准 A · 渲染预览</div>
+              <article class="md-preview"></article>
+            </div>
+            <div class="diff-md-pane diff-md-right">
+              <div class="diff-md-head">对比 B · 渲染预览</div>
+              <article class="md-preview"></article>
+            </div>
+          </div>
+        </div>
+
+        <div class="diff-pager" hidden>
+          <form class="diff-pager-form pager">
+            <button type="button" class="diff-page-prev">上一页</button>
+            <input class="diff-page-input page" type="number" aria-label="差异页码" min="1" value="1" required>
+            <span class="diff-page-total"></span>
+            <button>跳转</button>
+            <button type="button" class="diff-page-next">下一页</button>
+          </form>
+        </div>
       </div>
     </section>
 
     <template id="editor">
       <div class="toolbar">
         <input type="file" hidden>
-        <button class="open">
+        <button type="button" class="open">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 20l3-9h16l-3 9Z"/></svg>
           选择文件
         </button>
         <span class="filename"></span>
-        <button class="undo" disabled title="撤销上一次工具操作">撤销</button>
-        <button class="clear">清空</button>
-        <button class="download">
+        <button type="button" class="undo" disabled title="撤销上一次工具操作">撤销</button>
+        <button type="button" class="clear">清空</button>
+        <button type="button" class="download">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>
           下载
         </button>
-        <button class="copy primary">
+        <button type="button" class="copy primary">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>
           复制
         </button>
@@ -116,8 +348,9 @@
         <div class="toolbar">
           <strong>大文件模式</strong>
           <span class="filename"></span>
-          <button class="cancel">取消</button>
-          <button class="leave">返回编辑器</button>
+          <button type="button" class="md-page-preview" aria-pressed="false" hidden>预览当前页 Markdown</button>
+          <button type="button" class="cancel">取消</button>
+          <button type="button" class="leave">返回编辑器</button>
         </div>
         <div class="meter">
           <progress aria-label="文件进度" value="0"></progress>
@@ -132,12 +365,15 @@
             <option value="valid">仅有效行</option>
           </select>
           <input class="key" placeholder="顶层字段名" aria-label="筛选字段" hidden>
-          <input class="term" placeholder="输入关键词，区分大小写" aria-label="搜索内容">
+          <input class="term" placeholder="输入关键词（支持正则与忽略大小写）" aria-label="搜索内容">
+          <label class="large-opt"><input type="checkbox" class="case-sensitive">区分大小写</label>
+          <label class="large-opt"><input type="checkbox" class="use-regex">正则</label>
           <button class="filter primary">筛选</button>
           <button class="reset" type="button">重置</button>
         </form>
         <div class="pending" hidden>条件已更改，请先点击“筛选”更新结果。</div>
         <div class="rows"></div>
+        <article class="large-md-preview md-preview" hidden></article>
         <form class="pager">
           <button type="button" class="prev">上一页</button>
           <input class="page" type="number" aria-label="页码" min="1" value="1" required>
@@ -161,10 +397,10 @@
       <div class="generator">
         <div class="result">
           <output aria-label="生成的密码" aria-live="off"></output>
-          <button class="refresh" aria-label="重新生成" title="重新生成">
+          <button type="button" class="refresh" aria-label="重新生成" title="重新生成">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/></svg>
           </button>
-          <button class="copy primary">复制密码</button>
+          <button type="button" class="copy primary">复制密码</button>
         </div>
         <div role="status"></div>
         <label class="length">密码长度 <strong>24</strong>

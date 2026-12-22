@@ -3,7 +3,7 @@ const CHUNK = 2 * 1024 * 1024;
 const MAX_LINE = 16 * 1024 * 1024;
 const PAGE = 50;
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-let file, isJson, arrayFile, query, index, cancelled;
+let file, isJson, arrayFile, query, index, cancelled, compiledRegex, lowerTerm;
 
 function decode(bytes, start, first) {
   try {
@@ -80,6 +80,29 @@ function keepNumbers(key, value, context) {
   return typeof value === 'number' ? JSON.rawJSON(context.source) : value;
 }
 
+function prepareQuery(q) {
+  compiledRegex = null;
+  lowerTerm = '';
+  if (q.mode === 'contains' && q.term) {
+    if (q.regex) {
+      try {
+        compiledRegex = new RegExp(q.term, q.caseSensitive ? 'u' : 'iu');
+      } catch (error) {
+        throw new Error('正则表达式无效：' + error.message);
+      }
+    } else if (!q.caseSensitive) {
+      lowerTerm = q.term.toLowerCase();
+    }
+  }
+}
+
+function matchesContains(raw) {
+  if (!query.term) return true;
+  if (compiledRegex) return compiledRegex.test(raw);
+  if (query.caseSensitive) return raw.includes(query.term);
+  return raw.toLowerCase().includes(lowerTerm);
+}
+
 function* rows(text, first, stats, fields = []) {
   let line = first;
   const needValues = fields.length || query.mode === 'field';
@@ -101,14 +124,15 @@ function* rows(text, first, stats, fields = []) {
       stats.total++;
       if (issue) stats.errors++;
     }
-    if (query.mode === 'contains' && !raw.includes(query.term)) continue;
+    if (query.mode === 'contains' && !matchesContains(raw)) continue;
     if (query.mode === 'errors' && !issue) continue;
     if (query.mode === 'valid' && issue) continue;
     if (query.mode === 'field') {
       if (issue || !value || typeof value !== 'object' || Array.isArray(value) ||
           JSON.isRawJSON(value) || !Object.hasOwn(value, query.key)) continue;
       const part = value[query.key];
-      if ((typeof part === 'string' ? part : JSON.stringify(part)) !== query.term) continue;
+      const strPart = typeof part === 'string' ? part : JSON.stringify(part);
+      if (query.caseSensitive ? strPart !== query.term : strPart.toLowerCase() !== query.term.toLowerCase()) continue;
     }
     if (stats) {
       stats.matches++;
@@ -134,8 +158,9 @@ function preview({ line, raw, issue }) {
 async function scan(data) {
   file = data.file;
   isJson = data.isJson;
-  arrayFile = file.name.toLowerCase().endsWith('.json');
+  arrayFile = isJson && file.name.toLowerCase().endsWith('.json');
   query = data.query;
+  prepareQuery(query);
   index = [];
   const stats = { total: 0, matches: 0, errors: 0, invalid: 0 };
   const entries = [];
@@ -179,8 +204,9 @@ async function page(number) {
   if (!cancelled) postMessage({ type: 'page', number, entries });
 }
 
-async function save({ handle, fields, split }) {
+async function save({ handle, fields, split, extension }) {
   let stream, directory, count = 0, parts = 0, last = -Infinity;
+  const ext = extension || (isJson ? 'jsonl' : 'txt');
   try {
     if (split) {
       directory = await handle.getDirectoryHandle('export-' + crypto.randomUUID(), { create: true });
@@ -192,7 +218,7 @@ async function save({ handle, fields, split }) {
       for (const row of rows(text, block.first, null, fields)) {
         if (cancelled) return;
         if (!stream) {
-          const name = 'part-' + String(parts + 1).padStart(5, '0') + (isJson ? '.jsonl' : '.txt');
+          const name = 'part-' + String(parts + 1).padStart(5, '0') + '.' + ext;
           const dest = split ? await directory.getFileHandle(name, { create: true }) : handle;
           stream = await dest.createWritable();
         }

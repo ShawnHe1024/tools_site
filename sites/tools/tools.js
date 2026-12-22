@@ -1,14 +1,23 @@
+import { initDiffPanel } from './diff-ui.js';
+import { openLarge } from './large.js';
+import { initMarkdownPanel } from './markdown-ui.js';
+import { countTextStats } from './search-core.js';
+import { attachEditorSearch } from './search-ui.js';
+
 // 原 github.io 入口可能跳到自定义域名的 HTTP 地址。复制功能需要安全上下文。
 if (location.origin === 'http://tools.hexiangup.com') location.replace(location.href.replace(/^http:/, 'https:'));
 
 const text = document.querySelector('#text');
 const json = document.querySelector('#json');
+const markdown = document.querySelector('#markdown');
+const diff = document.querySelector('#diff');
 const password = document.querySelector('#password');
+const panels = [text, json, markdown, diff, password];
 const format = json.querySelector('select');
 
 function showTool() {
-  const active = [text, json, password].find(panel => '#' + panel.id === location.hash) || text;
-  for (const panel of [text, json, password]) panel.hidden = panel !== active;
+  const active = panels.find(panel => '#' + panel.id === location.hash) || text;
+  for (const panel of panels) panel.hidden = panel !== active;
   for (const link of document.querySelectorAll('nav a')) {
     link.setAttribute('aria-current', link.hash === '#' + active.id ? 'page' : 'false');
   }
@@ -18,6 +27,7 @@ function showTool() {
 
 function report(panel, message, error = false) {
   const status = panel.querySelector('[role="status"]');
+  if (!status) return;
   status.textContent = message;
   status.classList.toggle('error', error);
 }
@@ -32,6 +42,16 @@ async function copy(panel, content) {
     report(panel, '浏览器未允许写入剪贴板，请手动复制。', true);
   }
 }
+
+const diffController = initDiffPanel({ panel: diff, copyText: copy, report });
+
+function sendToDiff(payload) {
+  location.hash = '#diff';
+  showTool();
+  diffController.loadFromTool(payload);
+}
+
+initMarkdownPanel({ panel: markdown, copyText: copy, report, sendToDiff });
 
 const textActions = {
   unique: value => [...new Set(value.split('\n'))].join('\n'),
@@ -98,25 +118,43 @@ for (const panel of [text, json]) {
   panel.append(editor);
   const find = selector => panel.querySelector(selector);
   const area = find('textarea');
+  const pad = find('.pad');
   const fileInput = find('input[type=file]');
   const undo = find('.undo');
   const filename = find('.filename');
+  const statsEl = find('.stats');
   const extension = () => isJson ? format.value : 'txt';
   let previous;
+  let statsTimer;
   fileInput.accept = isJson ? '.json,.jsonl' : '.txt';
   area.setAttribute('aria-label', isJson ? 'JSON 或 JSONL 内容' : '文本内容');
   find('.hint strong').textContent = isJson ? '拖入 JSON 或 JSONL 文件' : '拖入 TXT 文件';
 
+  const searchCtrl = attachEditorSearch({
+    container: panel,
+    textarea: area,
+    mountBefore: pad,
+    toggleButton: find('.search-btn'),
+    replaceToggleButton: !isJson ? find('#toggle') : null,
+    allowReplace: !isJson,
+    onReplace: nextValue => update(nextValue),
+    onStatus: (msg, err) => report(panel, msg, err)
+  });
+
+  function updateStatsNow() {
+    const { lines, chars, bytes } = countTextStats(area.value);
+    statsEl.textContent = lines.toLocaleString() + ' 行 · ' + chars.toLocaleString() + ' 字符 · ' + bytes.toLocaleString() + ' 字节';
+  }
+
+  function scheduleStats() {
+    clearTimeout(statsTimer);
+    if (area.value.length < 150000) updateStatsNow();
+    else statsTimer = setTimeout(updateStatsNow, 180);
+  }
+
   function refresh() {
     const value = area.value;
-    let chars = 0, lines = 0;
-    for (const char of value) {
-      chars++;
-      if (char === '\n') lines++;
-    }
-    if (value && !value.endsWith('\n')) lines++;
-    find('.stats').textContent = lines + ' 行 · ' + chars.toLocaleString() + ' 字符 · ' +
-      new Blob([value]).size.toLocaleString() + ' 字节';
+    scheduleStats();
     for (const button of panel.querySelectorAll('.copy, .download, .clear')) button.disabled = !value;
     undo.disabled = !previous;
     if (isJson) {
@@ -132,11 +170,13 @@ for (const panel of [text, json]) {
     area.value = value;
     if (isJson) format.value = type;
     filename.textContent = name;
+    searchCtrl.notifyContentChanged();
     refresh();
   }
 
   area.oninput = () => {
     previous = null;
+    searchCtrl.notifyContentChanged();
     refresh();
   };
   if (isJson) format.onchange = refresh;
@@ -145,10 +185,16 @@ for (const panel of [text, json]) {
     filename.textContent = previous.name;
     if (isJson) format.value = previous.type;
     previous = null;
+    searchCtrl.notifyContentChanged();
     refresh();
   };
   find('.clear').onclick = () => update('', extension(), '');
   find('.copy').onclick = () => copy(panel, area.value);
+  find('.to-diff').onclick = () => sendToDiff({
+    format: isJson ? extension() : 'text',
+    content: area.value,
+    filename: filename.textContent
+  });
   find('.download').onclick = () => {
     const link = document.createElement('a');
     const stem = filename.textContent.replace(/\.[^.]+$/, '');
@@ -168,21 +214,6 @@ for (const panel of [text, json]) {
       update(next);
     };
   }
-  if (!isJson) {
-    const replace = find('#replace');
-    find('#toggle').onclick = event => {
-      replace.hidden = !replace.hidden;
-      event.currentTarget.setAttribute('aria-expanded', String(!replace.hidden));
-      if (!replace.hidden) replace.elements[0].focus();
-    };
-    replace.onsubmit = event => {
-      event.preventDefault();
-      const [search, replacement] = replace.elements;
-      const parts = area.value.split(search.value);
-      if (parts.length > 1) update(parts.join(replacement.value));
-      report(panel, '已替换 ' + (parts.length - 1) + ' 处');
-    };
-  }
 
   const reader = new FileReader();
   reader.onerror = () => report(panel, '无法读取文件 · ' + reader.error.message, true);
@@ -190,14 +221,15 @@ for (const panel of [text, json]) {
     reader.abort();
     if (files.length !== 1) return report(panel, '请一次选择一个文件。', true);
     const file = files[0];
-    const suffix = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    const dot = file.name.lastIndexOf('.');
+    const suffix = dot >= 0 ? file.name.slice(dot).toLowerCase() : '';
     if (!fileInput.accept.split(',').includes(suffix)) {
       return report(panel, '仅支持 ' + fileInput.accept.replace(',', ' 和 ') + ' 文件。', true);
     }
     if (!file.size) return report(panel, '文件为空，已保留原内容。', true);
     if (file.size > 20 * 1024 * 1024 || find('.force-large').checked) {
       report(panel, '');
-      openLarge(panel, file, isJson);
+      openLarge(panel, file, isJson ? 'json' : 'text');
       return;
     }
     reader.onload = () => {

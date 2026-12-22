@@ -1,4 +1,46 @@
-function openLarge(panel, file, isJson) {
+import { renderMarkdown } from './markdown-core.js';
+import { escapeRegex } from './search-core.js';
+
+function appendHighlighted(container, rawText, query) {
+  container.replaceChildren();
+  if (!rawText) {
+    container.textContent = '（空行）';
+    return;
+  }
+  if (query.mode !== 'contains' || !query.term) {
+    container.textContent = rawText;
+    return;
+  }
+  let re;
+  try {
+    const source = query.regex ? query.term : escapeRegex(query.term);
+    re = new RegExp(source, query.caseSensitive ? 'gu' : 'giu');
+  } catch {
+    container.textContent = rawText;
+    return;
+  }
+  let last = 0;
+  let hits = 0;
+  let m;
+  while ((m = re.exec(rawText)) !== null && hits < 80) {
+    if (!m[0].length) {
+      re.lastIndex = m.index + 1;
+      if (m.index >= rawText.length) break;
+      continue;
+    }
+    if (m.index > last) container.append(rawText.slice(last, m.index));
+    const mark = document.createElement('mark');
+    mark.textContent = m[0];
+    container.append(mark);
+    last = m.index + m[0].length;
+    hits++;
+  }
+  if (last < rawText.length) container.append(rawText.slice(last));
+}
+
+export function openLarge(panel, file, kind = 'text') {
+  const isJson = kind === 'json' || kind === true;
+  const isMarkdown = kind === 'markdown';
   const view = document.querySelector('#large-file').content.firstElementChild.cloneNode(true);
   panel.classList.add('streaming');
   panel.append(view);
@@ -6,19 +48,27 @@ function openLarge(panel, file, isJson) {
   const mode = get('.mode');
   const key = get('.key');
   const term = get('.term');
+  const caseBox = get('.case-sensitive');
+  const regexBox = get('.use-regex');
   const progress = get('progress');
   const notice = get('.notice');
   const page = get('.page');
   const fields = get('.fields');
   const split = get('.split');
-  const arrayFile = file.name.toLowerCase().endsWith('.json');
-  const worker = new Worker('./large-worker.js');
+  const previewBtn = get('.md-page-preview');
+  const previewBox = get('.large-md-preview');
+  const rowsBox = get('.rows');
+  const arrayFile = isJson && file.name.toLowerCase().endsWith('.json');
+  const worker = new Worker(new URL('./large-worker.js', import.meta.url));
   let current, stats, task, started, dirty;
+  let lastEntries = [];
+  let activeQuery = { mode: 'contains', key: '', term: '', caseSensitive: false, regex: false };
   const count = n => n.toLocaleString('en-US');
 
   const fileSize = file.size >= 2 ** 30 ? (file.size / 2 ** 30).toFixed(2) + ' GiB' : (file.size / 2 ** 20).toFixed(1) + ' MiB';
   get('.filename').textContent = file.name + ' · ' + fileSize + (arrayFile ? ' · 数组按项展示，导出 JSONL' : '');
   progress.max = file.size;
+
   if (!isJson) {
     mode.hidden = fields.hidden = true;
     get('.export summary').textContent = '导出或按行拆分';
@@ -26,12 +76,21 @@ function openLarge(panel, file, isJson) {
     mode.querySelector('[value="errors"]').remove();
     mode.querySelector('[value="valid"]').remove();
   }
+  if (isMarkdown && previewBtn) {
+    previewBtn.hidden = false;
+  }
+
   mode.onchange = () => {
     key.hidden = mode.value !== 'field';
     key.required = !key.hidden;
-    term.hidden = ['valid', 'errors'].includes(mode.value);
-    term.placeholder = key.hidden ? '输入关键词，区分大小写' : '完整字段值';
+    const hideTerm = ['valid', 'errors'].includes(mode.value);
+    term.hidden = hideTerm;
+    if (regexBox) regexBox.closest('label').hidden = mode.value !== 'contains';
+    if (caseBox) caseBox.closest('label').hidden = hideTerm;
+    term.placeholder = key.hidden ? '输入关键词（支持正则与忽略大小写）' : '完整字段值';
   };
+  mode.onchange();
+
   get('.search').oninput = () => {
     dirty = true;
     get('.save').disabled = true;
@@ -54,9 +113,16 @@ function openLarge(panel, file, isJson) {
     get('.pager').hidden = get('.export').hidden = !stats?.matches;
   }
 
+  function renderMarkdownPage() {
+    if (!previewBox || previewBox.hidden) return;
+    const joined = lastEntries.map(e => e.raw).join('\n');
+    const { html } = renderMarkdown(joined);
+    previewBox.innerHTML = html || '<p class="md-empty">当前页没有可预览的 Markdown 内容。</p>';
+  }
+
   function render(entries) {
-    const rows = get('.rows');
-    rows.replaceChildren();
+    lastEntries = entries;
+    rowsBox.replaceChildren();
     for (const item of entries) {
       const entry = document.createElement('details');
       entry.className = 'record';
@@ -65,7 +131,7 @@ function openLarge(panel, file, isJson) {
       const label = document.createElement('b');
       label.textContent = count(item.line);
       const content = document.createElement('span');
-      content.textContent = item.raw || '（空行）';
+      appendHighlighted(content, item.raw, activeQuery);
       summary.append(label, content);
       entry.append(summary);
       if (item.issue) {
@@ -74,9 +140,10 @@ function openLarge(panel, file, isJson) {
         reason.textContent = item.issue;
         entry.append(reason);
       }
-      rows.append(entry);
+      rowsBox.append(entry);
     }
-    rows.scrollTop = 0;
+    rowsBox.scrollTop = 0;
+    renderMarkdownPage();
   }
 
   function scan() {
@@ -88,11 +155,16 @@ function openLarge(panel, file, isJson) {
     progress.value = 0;
     started = performance.now();
     get('.summary').textContent = '正在打开文件…';
+    activeQuery = {
+      mode: mode.value,
+      key: key.value.trim(),
+      term: term.value,
+      caseSensitive: Boolean(caseBox?.checked),
+      regex: Boolean(regexBox?.checked)
+    };
     render([]);
     state('busy');
-    worker.postMessage({ type: task, file, isJson, query: {
-      mode: mode.value, key: key.value.trim(), term: term.value
-    } });
+    worker.postMessage({ type: task, file, isJson, query: activeQuery });
   }
 
   function turn(number) {
@@ -142,6 +214,17 @@ function openLarge(panel, file, isJson) {
   };
   worker.onerror = event => state('error', event.message || '无法启动后台处理，请刷新后重试。', true);
 
+  if (previewBtn && previewBox) {
+    previewBtn.onclick = () => {
+      const show = previewBox.hidden;
+      previewBox.hidden = !show;
+      rowsBox.hidden = show;
+      previewBtn.setAttribute('aria-pressed', String(show));
+      previewBtn.textContent = show ? '返回行列表' : '预览当前页 Markdown';
+      if (show) renderMarkdownPage();
+    };
+  }
+
   get('.leave').onclick = () => {
     worker.terminate();
     view.remove();
@@ -177,7 +260,8 @@ function openLarge(panel, file, isJson) {
     task = 'save';
     state('busy', '请选择保存位置…');
     get('.cancel').hidden = true;
-    const name = file.name.replace(/\.[^.]+$/, '') + '-筛选.' + (isJson ? 'jsonl' : 'txt');
+    const ext = isJson ? 'jsonl' : isMarkdown ? 'md' : 'txt';
+    const name = file.name.replace(/\.[^.]+$/, '') + '-筛选.' + ext;
     let handle;
     try {
       handle = parts ? await window.showDirectoryPicker({ mode: 'readwrite' })
@@ -189,7 +273,7 @@ function openLarge(panel, file, isJson) {
     progress.value = 0;
     get('.cancel').hidden = false;
     notice.textContent = '正在导出…';
-    worker.postMessage({ type: task, fields: keys, split: parts, handle });
+    worker.postMessage({ type: task, fields: keys, split: parts, handle, extension: ext });
   };
   scan();
 }
