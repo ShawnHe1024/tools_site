@@ -118,11 +118,7 @@ test('Markdown 渲染支持 GFM、HTML 标签、LaTeX 公式、Mermaid 卡片、
     '段落含 **粗体**、*斜体*、~~删除线~~、==高亮==、`行内代码` 与脚注[^1]。',
     '内嵌 HTML：<kbd>Ctrl</kbd>+<kbd>F</kbd>、<u>下划线</u>、<mark>标记</mark>、<span style="color: #c0392b">红字</span>、<font color="green">绿字</font>、H<sub>2</sub>O、x<sup>2</sup>。',
     '',
-    '<details>',
-    '<summary>展开折叠内容</summary>',
-    '- 折叠内 **Markdown 列表**',
-    '- 折叠内公式 $e^{i\\pi} + 1 = 0$',
-    '</details>',
+    '<details open><summary>展开折叠内容</summary>单行紧贴 **Markdown 列表** 与公式 $e^{i\\pi} + 1 = 0$</details>',
     '',
     '价格与公式共存：$100 或 $200，区间 $10-$20，转义 \\$99，公式 $a_1 + a_2 = b$ 与 \\(\\alpha + \\beta\\) 及化学式 $\\ce{H2O}$。',
     '',
@@ -176,7 +172,7 @@ test('Markdown 渲染支持 GFM、HTML 标签、LaTeX 公式、Mermaid 卡片、
   assert.ok(html.includes('<mark>高亮</mark>'));
   assert.ok(html.includes('<code>行内代码</code>'));
   assert.ok(html.includes('<kbd>Ctrl</kbd>') && html.includes('<u>下划线</u>') && html.includes('<font color="green">绿字</font>'));
-  assert.ok(html.includes('<details>') && html.includes('<summary>展开折叠内容</summary>') && html.includes('<strong>Markdown 列表</strong>'));
+  assert.ok(html.includes('<details open>') && html.includes('<summary>展开折叠内容</summary>') && html.includes('<strong>Markdown 列表</strong>'));
   assert.ok(html.includes('$100 或 $200，区间 $10-$20，转义 $99'));
   assert.ok(html.includes('class="katex"') && html.includes('class="katex-display"') && html.includes('mtable'));
   assert.ok(html.includes('style="text-align:right"') && html.includes('>a|b</td>'));

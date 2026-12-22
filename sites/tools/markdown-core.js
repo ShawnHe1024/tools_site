@@ -649,8 +649,8 @@ mdEngine.renderer.rules.html_block = (tokens, idx, opts, env) => {
   if (mermaidPre) {
     return makeSlot(env, buildMermaidCardHtml(decodeEntities(mermaidPre[1]), tok, env));
   }
-  // <details> 内部紧贴 </summary> 的 Markdown 递归解析（使用独立 subEnv，防止外层 footnotes 注入到 details 内部）
-  const detailsMatch = raw.match(/^(\s*<details\b[^>]*>\s*<summary\b[^>]*>[\s\S]*?<\/summary>)\r?\n([\s\S]*?)\r?\n(<\/details>\s*)$/i);
+  // <details> 内部紧贴 </summary>（含单行与多行写法）的 Markdown 与公式递归解析
+  const detailsMatch = raw.match(/^(\s*<details\b[^>]*>\s*<summary\b[^>]*>[\s\S]*?<\/summary>)\s*([\s\S]+?)\s*(<\/details>\s*)$/i);
   if (detailsMatch && !env.inDetails) {
     const subEnv = {
       nonce: env.nonce,

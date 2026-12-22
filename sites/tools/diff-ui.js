@@ -1,7 +1,7 @@
 // 多格式内容对比控制器：支持文本、JSON、JSONL、Markdown 一致性检测、可选差异高亮、
 // 双侧搜索、大文件流式比对、分页差异表与 Markdown 渲染态对比。
 import { compareContents, diffInlineTokens } from './diff-core.js?v=4';
-import { hydrateMermaid, renderMarkdown } from './markdown-core.js?v=4';
+import { hydrateMermaid, renderMarkdown } from './markdown-core.js?v=5';
 import { countTextStats } from './search-core.js?v=4';
 import { attachEditorSearch } from './search-ui.js?v=4';
 
