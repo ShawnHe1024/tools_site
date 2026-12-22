@@ -10,13 +10,13 @@
 | --- | --- |
 | [文本处理](https://tools.hexiangup.com/sites/tools/#text) | 拖入 TXT 或粘贴文本。支持行去重、去空行、去除每行首尾空格、排序、大小写转换、大文件友好搜索替换，以及一键发送到内容对比。 |
 | [JSON / JSONL](https://tools.hexiangup.com/sites/tools/#json) | 拖入文件自动识别后缀并校验，粘贴时用下拉框选格式。支持 JSON 格式化、压缩、数组与 JSONL 互转、内置搜索和一键对比。JSONL 每行一个值，空行会提示行号。 |
-| [Markdown 预览](https://tools.hexiangup.com/sites/tools/#markdown) | 支持直接粘贴（包括在仅预览模式下 `Ctrl+V`）或拖入 `.md` / `.markdown` / `.txt` 文件实时渲染。提供分栏、仅编辑、仅预览模式，支持 GFM 表格、任务列表、提示块、脚注、轻量代码高亮、目录大纲、同步滚动、渐进渲染大文档及复制/导出 HTML。外部图片默认以隐私占位卡片显示，不发出外部网络请求。 |
-| [内容对比](https://tools.hexiangup.com/sites/tools/#diff) | 支持文本、JSON、JSONL 和 Markdown 的两份一致性校验与差异对比。可勾选/取消「高亮不同点」、切换并排/合并视图和「仅看差异」。JSON 支持无损大整数语义对比与字段路径差异列表；JSONL 支持按行语义或按顶层字段（如 `id`）匹配对比；Markdown 支持源码对比与渲染预览对比。超过 20 MiB 自动启用后台流式逐行比对。 |
+| [Markdown 预览](https://tools.hexiangup.com/sites/tools/#markdown) | 支持直接粘贴（包括在仅预览模式下 `Ctrl+V`）或拖入 `.md` / `.markdown` / `.txt` 文件实时渲染。支持完整 GFM（表格、任务列表、提示块、脚注）、安全内嵌 HTML 标签（如 `<details>`/`<summary>`、`<table>`、`<kbd>`、`<mark>`、`<u>`、`<sub>`/`<sup>` 等）、LaTeX 数学公式（`$...$`、`$$...$$`、`\(...\)`、`\[...\]`、```` ```math ```` 及化学式 `\ce{...}`）、按需渲染 Mermaid 图表（支持切换源码与下载 SVG）、38 种语言代码高亮、YAML Frontmatter、`[TOC]`、目录大纲、行号锚点同步滚动、全屏阅读、复制/导出 HTML 及打印另存为 PDF。外链图片默认转为隐私占位卡片，可勾选「外链图片」按需加载。 |
+| [内容对比](https://tools.hexiangup.com/sites/tools/#diff) | 支持文本、JSON、JSONL 和 Markdown 的两份一致性校验与差异对比。可勾选/取消「高亮不同点」、切换并排/合并视图和「仅看差异」。JSON 支持无损大整数语义对比与字段路径差异列表；JSONL 支持按行语义或按顶层字段（如 `id`）匹配对比；Markdown 支持源码对比与渲染预览对比（同样渲染 HTML、公式与 Mermaid 图表）。超过 20 MiB 自动启用后台流式逐行比对。 |
 | [强密码](https://tools.hexiangup.com/sites/tools/#password) | 默认 24 位，可调至 16–64 位。使用浏览器的 `crypto.getRandomValues`，可选字符类型和排除易混淆字符。 |
 
 所有文本、JSON / JSONL、Markdown 及对比双侧输入框均内置对大文件友好的搜索栏（`Ctrl+F` / `⌘+F` 打开），支持区分大小写、全词匹配与正则表达式；超过 200 KB 自动转入后台线程并使用紧凑偏移数组与分页匹配列表定位，避免渲染大量高亮节点卡顿。
 
-每次拖入或选择一个 UTF-8 文件。所有处理都在浏览器内完成，文件内容不会上传。普通编辑器可以撤销上一步、复制或下载，刷新前请保存结果。
+每次拖入或选择一个 UTF-8 文件。所有处理都在浏览器内完成，文件内容不会上传。普通编辑器可以撤销上一步、复制或下载，刷新前请保存结果。Markdown 渲染依赖已静态打包在 [sites/tools/vendor](./sites/tools/vendor/)（含 `markdown-it`、`DOMPurify`、`highlight.js`、`KaTeX` 与按需加载的 `Mermaid`，[许可说明](./sites/tools/vendor/markdown.LICENSE.txt)），升级依赖时在 [scripts/tools](./scripts/tools/) 执行 `npm ci --ignore-scripts && npm run build`。
 
 ### 大文件模式
 

@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; worker-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self'; font-src 'self' data:; img-src 'self' data: blob: https:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>内容处理 · Shawn</title>
-  <meta name="description" content="纯浏览器内容处理工具：文本处理、JSON / JSONL 格式化与校验、Markdown 实时预览、多格式内容对比与强密码生成。">
+  <meta name="description" content="纯浏览器内容处理工具：文本处理、JSON / JSONL 格式化与校验、支持 HTML/LaTeX 公式/Mermaid 的 Markdown 实时预览、多格式内容对比与强密码生成。">
   <link rel="icon" href="../../assets/mark.svg">
-  <link rel="stylesheet" href="./tools.css?v=3">
-  <script type="module" src="./tools.js?v=3"></script>
+  <link rel="stylesheet" href="./vendor/katex.css?v=4">
+  <link rel="stylesheet" href="./tools.css?v=4">
+  <script type="module" src="./tools.js?v=4"></script>
 </head>
 <body>
   <header>
@@ -113,9 +114,12 @@
         </button>
         <button type="button" class="md-toc-toggle" aria-expanded="false" disabled>目录</button>
         <label class="cmd-check"><input type="checkbox" class="md-sync-scroll" checked>同步滚动</label>
+        <label class="cmd-check" title="默认不加载外部图片以保护隐私；勾选后加载 https 外链图片"><input type="checkbox" class="md-ext-images">外链图片</label>
         <button type="button" class="md-copy-html" disabled>复制 HTML</button>
         <button type="button" class="md-export-html" disabled>导出 HTML</button>
+        <button type="button" class="md-print" disabled>打印 / PDF</button>
         <button type="button" class="md-to-diff" disabled title="发送到内容对比">去对比</button>
+        <button type="button" class="md-fullscreen" aria-pressed="false" title="全屏阅读与编辑 (Esc 退出)">全屏</button>
       </div>
       <div class="md-workspace" data-mode="split">
         <aside class="md-toc" hidden aria-label="文章目录">
@@ -135,13 +139,13 @@
               <path d="M56 58V44m-6 6 6-6 6 6M9 16l5 4M18 8l2 6M68 25l5-4"/>
             </svg>
             <strong>拖入 Markdown 文件</strong>
-            <span>也可以点击这里，直接输入或粘贴</span>
+            <span>支持 GFM、HTML 标签、LaTeX 公式与 Mermaid 图表，也可直接粘贴</span>
           </div>
         </div>
-        <div class="md-preview-pane">
+        <div class="md-preview-pane" tabindex="0" aria-label="Markdown 渲染预览区">
           <div class="md-preview-empty">
             <strong>实时 Markdown 预览</strong>
-            <span>在左侧输入或直接粘贴（Ctrl+V），或拖入 .md / .markdown 文件即可渲染</span>
+            <span>支持 GFM 表格/任务/脚注、HTML 标签、LaTeX 数学公式（$ / $$）与 Mermaid 图表；可直接粘贴（Ctrl+V）或拖入文件</span>
           </div>
           <article class="md-preview"></article>
           <div class="md-preview-more" hidden>

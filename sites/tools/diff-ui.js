@@ -1,9 +1,9 @@
 // 多格式内容对比控制器：支持文本、JSON、JSONL、Markdown 一致性检测、可选差异高亮、
 // 双侧搜索、大文件流式比对、分页差异表与 Markdown 渲染态对比。
-import { compareContents, diffInlineTokens } from './diff-core.js?v=2';
-import { parseMarkdown, renderBlock, renderFootnotes } from './markdown-core.js?v=2';
-import { countTextStats } from './search-core.js?v=2';
-import { attachEditorSearch } from './search-ui.js?v=2';
+import { compareContents, diffInlineTokens } from './diff-core.js?v=4';
+import { hydrateMermaid, renderMarkdown } from './markdown-core.js?v=4';
+import { countTextStats } from './search-core.js?v=4';
+import { attachEditorSearch } from './search-ui.js?v=4';
 
 const LARGE_LIMIT = 20 * 1024 * 1024;
 const WORKER_DIFF_THRESHOLD = 100 * 1024;
@@ -289,7 +289,7 @@ export function initDiffPanel({ panel, copyText, report }) {
 
   function ensureWorker() {
     if (worker) return worker;
-    worker = new Worker(new URL('./diff-worker.js?v=2', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./diff-worker.js?v=4', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.id !== seq) return;
       if (data.type === 'progress') {
@@ -682,34 +682,23 @@ export function initDiffPanel({ panel, copyText, report }) {
     }
 
     const renderSide = (source, changedMap) => {
-      const doc = parseMarkdown(source);
-      const maxBlocks = Math.min(doc.blocks.length, 400);
-      const parts = [];
-      for (let i = 0; i < maxBlocks; i++) {
-        const b = doc.blocks[i];
-        let cls = '';
-        for (let ln = b.lineStart; ln <= (b.lineEnd || b.lineStart); ln++) {
-          const hit = changedMap.get(ln);
-          if (hit) {
-            cls = hit;
-            if (hit === 'md-diff-mod') break;
-          }
-        }
-        parts.push(renderBlock(b, doc, cls));
+      const out = renderMarkdown(source, { lineDiffMap: changedMap, maxBlocks: 500 });
+      let html = out.html || '<p class="md-empty">（空内容）</p>';
+      if (out.truncatedBlocks) {
+        html += '\n<p class="md-empty">文档较大，渲染对比展示前 500 个内容块。完整差异可切换“源码逐行对比”分页查看。</p>';
       }
-      if (maxBlocks === doc.blocks.length) {
-        const fn = renderFootnotes(doc);
-        if (fn) parts.push(fn);
-      } else {
-        parts.push('<p class="md-empty">文档较大，渲染对比展示前 ' + maxBlocks + ' 个内容块。完整差异可切换“源码逐行对比”分页查看。</p>');
-      }
-      return parts.join('\n') || '<p class="md-empty">（空内容）</p>';
+      return { html, hasMermaid: out.hasMermaid };
     };
 
     const leftPane = diffRenderedWrap.querySelector('.diff-md-left .md-preview');
     const rightPane = diffRenderedWrap.querySelector('.diff-md-right .md-preview');
-    leftPane.innerHTML = renderSide(sides.left.getText(), leftChanged);
-    rightPane.innerHTML = renderSide(sides.right.getText(), rightChanged);
+    const leftOut = renderSide(sides.left.getText(), leftChanged);
+    const rightOut = renderSide(sides.right.getText(), rightChanged);
+    leftPane.innerHTML = leftOut.html;
+    rightPane.innerHTML = rightOut.html;
+    if (leftOut.hasMermaid || rightOut.hasMermaid) {
+      hydrateMermaid(diffRenderedWrap);
+    }
   }
 
   function updateHunkUI() {
@@ -876,6 +865,27 @@ export function initDiffPanel({ panel, copyText, report }) {
   };
 
   copyDiffBtn.onclick = () => copyText(panel, buildUnifiedReport());
+
+  diffRenderedWrap.addEventListener('click', async event => {
+    const copyBtn = event.target.closest('.md-code-copy');
+    if (copyBtn) {
+      const codeEl = copyBtn.closest('.md-code-block, .md-mermaid-block')?.querySelector('pre code');
+      if (codeEl) await copyText(panel, codeEl.textContent || '');
+      return;
+    }
+    const toggleBtn = event.target.closest('.md-mermaid-toggle');
+    if (toggleBtn) {
+      const rawPre = toggleBtn.closest('.md-mermaid-block')?.querySelector('.md-mermaid-raw');
+      if (!rawPre) return;
+      const show = rawPre.hidden;
+      rawPre.hidden = !show;
+      toggleBtn.setAttribute('aria-pressed', String(show));
+      toggleBtn.textContent = show ? '隐藏源码' : '查看源码';
+      return;
+    }
+    const anchor = event.target.closest('a[href^="#"]');
+    if (anchor) event.preventDefault();
+  });
 
   syncFormatControls();
 

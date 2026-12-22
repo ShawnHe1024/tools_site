@@ -1,8 +1,8 @@
-import { initDiffPanel } from './diff-ui.js?v=3';
-import { openLarge } from './large.js?v=2';
-import { initMarkdownPanel } from './markdown-ui.js?v=2';
-import { countTextStats } from './search-core.js?v=2';
-import { attachEditorSearch } from './search-ui.js?v=2';
+import { initDiffPanel } from './diff-ui.js?v=4';
+import { openLarge } from './large.js?v=4';
+import { initMarkdownPanel } from './markdown-ui.js?v=4';
+import { countTextStats } from './search-core.js?v=4';
+import { attachEditorSearch } from './search-ui.js?v=4';
 
 // 原 github.io 入口可能跳到自定义域名的 HTTP 地址。复制功能需要安全上下文。
 if (location.origin === 'http://tools.hexiangup.com') location.replace(location.href.replace(/^http:/, 'https:'));
@@ -14,9 +14,12 @@ const diff = document.querySelector('#diff');
 const password = document.querySelector('#password');
 const panels = [text, json, markdown, diff, password];
 const format = json.querySelector('select');
+let markdownController = null;
 
 function showTool() {
   const active = panels.find(panel => '#' + panel.id === location.hash) || text;
+  if (active !== markdown && markdownController) markdownController.exitFullscreen();
+  if (active === markdown && markdownController) markdownController.onActivate();
   for (const panel of panels) panel.hidden = panel !== active;
   for (const link of document.querySelectorAll('nav a')) {
     link.setAttribute('aria-current', link.hash === '#' + active.id ? 'page' : 'false');
@@ -51,7 +54,7 @@ function sendToDiff(payload) {
   diffController.loadFromTool(payload);
 }
 
-initMarkdownPanel({ panel: markdown, copyText: copy, report, sendToDiff });
+markdownController = initMarkdownPanel({ panel: markdown, copyText: copy, report, sendToDiff });
 
 const textActions = {
   unique: value => [...new Set(value.split('\n'))].join('\n'),

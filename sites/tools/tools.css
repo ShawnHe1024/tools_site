@@ -13,8 +13,18 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { max-width: 1280px; margin: auto; padding: 0 clamp(16px, 4vw, 52px) 48px; }
+body.md-is-fullscreen { overflow: hidden; }
 a { color: inherit; text-decoration: none; }
-svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; flex-shrink: 0; }
+:where(header, .title, nav, .toolbar, .commands, .side-toolbar, .search-bar, .hint, .generator) svg {
+  width: 1.2em;
+  height: 1.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  flex-shrink: 0;
+}
 a, button, label, .privacy { display: inline-flex; align-items: center; gap: 7px; }
 header, .title, .status, .toolbar, nav, .commands, .result, form {
   display: flex;
@@ -314,31 +324,53 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   color: var(--muted);
 }
 
-/* Markdown 预览工作区 */
+/* Markdown 预览工作区（显式约束网格行高 minmax(0, 1fr)，确保目录、编辑器、预览区各自独立顺畅滚动） */
+#markdown.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  box-shadow: none;
+}
+#markdown.is-fullscreen .md-workspace {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
 .md-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  min-height: clamp(360px, 56vh, 720px);
-  max-height: 76vh;
+  grid-template-rows: minmax(0, 1fr);
+  height: clamp(460px, 70vh, 840px);
+  min-height: 360px;
+  overflow: hidden;
   position: relative;
 }
 .md-workspace:has(.md-toc:not([hidden])) {
-  grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr) minmax(0, 1fr);
 }
 .md-workspace[data-mode="edit"] {
   grid-template-columns: minmax(0, 1fr);
 }
 .md-workspace[data-mode="edit"]:has(.md-toc:not([hidden])) {
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr);
 }
 .md-workspace[data-mode="edit"] .md-preview-pane { display: none; }
 .md-workspace[data-mode="preview"] {
   grid-template-columns: minmax(0, 1fr);
 }
 .md-workspace[data-mode="preview"]:has(.md-toc:not([hidden])) {
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr);
 }
 .md-workspace[data-mode="preview"] .md-editor-pane { display: none; }
+
 #markdown.dragging .md-workspace::after {
   content: "松开即可导入并预览 Markdown 文件";
   position: absolute;
@@ -358,7 +390,10 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
 .md-toc {
   border-right: 1px solid var(--line);
   background: #fafcfa;
-  overflow: auto;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px 10px;
 }
 .md-toc-head {
@@ -394,21 +429,31 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
+  height: 100%;
   min-height: 0;
+  overflow: hidden;
 }
 .md-workspace[data-mode="edit"] .md-editor-pane { border-right: 0; }
 .md-editor-pane textarea {
-  height: 100%;
-  min-height: 360px;
-  resize: none;
   flex: 1;
+  height: 100%;
+  min-height: 0;
+  resize: none;
+  overflow-y: auto;
 }
 
 .md-preview-pane {
-  overflow: auto;
-  padding: 22px clamp(18px, 3vw, 32px);
-  background: white;
+  height: 100%;
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  padding: 22px clamp(18px, 3vw, 34px);
+  background: white;
+}
+.md-preview-pane:focus-visible {
+  outline: 2px solid #83ad96;
+  outline-offset: -2px;
 }
 .md-preview-empty {
   height: 100%;
@@ -420,6 +465,8 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   gap: 6px;
   color: var(--muted);
   font-size: 14px;
+  max-width: 480px;
+  margin: auto;
 }
 .md-preview-empty strong { font-size: 17px; color: var(--ink); }
 .md-preview-more {
@@ -437,12 +484,12 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
 }
 .md-preview-more .md-more-info { margin-right: auto; }
 
-/* Markdown 排版样式 */
+/* Markdown + HTML + KaTeX + Mermaid 排版样式 */
 .md-preview {
   color: #19352b;
   font-size: 15px;
   line-height: 1.75;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .md-preview > :first-child { margin-top: 0; }
 .md-preview > :last-child { margin-bottom: 0; }
@@ -458,21 +505,102 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
 .md-preview h3 { font-size: 1.18em; }
 .md-preview h4 { font-size: 1.05em; }
 .md-preview h5, .md-preview h6 { font-size: .95em; color: var(--muted); }
-.md-preview p { margin: 0 0 .95em; border: 0; padding: 0; color: inherit; font-size: inherit; }
+.md-preview p { margin: 0 0 .95em; }
 .md-preview a { display: inline; color: #1a664b; text-decoration: underline; text-underline-offset: 3px; }
 .md-preview a:hover { color: #104532; }
+.md-preview label { display: inline; cursor: default; }
 .md-preview hr { border: 0; border-top: 1px solid var(--line); margin: 1.5em 0; }
 .md-preview ul, .md-preview ol { margin: 0 0 1em; padding-left: 1.65em; }
 .md-preview li { margin: .3em 0; }
+.md-preview li > p { margin-bottom: .4em; }
 .md-preview li > ul, .md-preview li > ol { margin: .25em 0 0; }
-.md-preview ul.md-task-list { list-style: none; padding-left: .4em; }
+.md-preview ul.md-task-list, .md-preview ol.md-task-list { list-style: none; padding-left: .4em; }
 .md-preview li.md-task-item input[type="checkbox"] {
   width: 15px;
   height: 15px;
   vertical-align: -2px;
-  margin-right: 4px;
+  margin-right: 5px;
   cursor: default;
 }
+
+/* HTML 内联与块级语义标签样式 */
+.md-preview center, .md-preview [align="center"] { text-align: center; }
+.md-preview [align="right"] { text-align: right; }
+.md-preview [align="left"] { text-align: left; }
+.md-preview mark {
+  background: #fff1a8;
+  color: #173b30;
+  padding: .08em .3em;
+  border-radius: 4px;
+}
+.md-preview u, .md-preview ins {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.md-preview ins { background: #e8f7ec; padding: 0 2px; border-radius: 3px; }
+.md-preview del, .md-preview s { color: #6c7d74; text-decoration: line-through; }
+.md-preview abbr[title] { text-decoration: underline dotted; cursor: help; }
+.md-preview sub, .md-preview sup { font-size: .78em; line-height: 0; }
+.md-preview details {
+  margin: 0 0 1em;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafcfa;
+  padding: 8px 14px;
+}
+.md-preview details > summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--ink);
+  padding: 2px 0;
+  user-select: none;
+}
+.md-preview details[open] > summary {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e7eee8;
+}
+.md-preview details > :last-child { margin-bottom: 0; }
+.md-preview figure { margin: 0 0 1.2em; text-align: center; }
+.md-preview figcaption { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.md-preview dl { margin: 0 0 1em; }
+.md-preview dt { font-weight: 650; margin-top: .6em; }
+.md-preview dd { margin: .2em 0 .6em 1.4em; color: #2c483d; }
+
+/* YAML Frontmatter 与 [TOC] */
+.md-frontmatter {
+  margin: 0 0 1.25em;
+  padding: 10px 14px;
+  background: #f5f8f4;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.md-fm-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px 16px;
+}
+.md-fm-item { display: flex; gap: 6px; align-items: baseline; }
+.md-fm-item dt { margin: 0; font-weight: 650; color: var(--muted); font-family: var(--mono); }
+.md-fm-item dt::after { content: ":"; }
+.md-fm-item dd { margin: 0; color: var(--ink); }
+
+.md-inline-toc {
+  margin: 0 0 1.25em;
+  padding: 12px 16px;
+  background: #f7faf7;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.md-inline-toc-title { font-weight: 700; margin-bottom: 6px; color: var(--ink); }
+.md-inline-toc ul { margin: 0; padding-left: 1.2em; }
+.md-inline-toc-item.level-2 { margin-left: 12px; }
+.md-inline-toc-item.level-3 { margin-left: 24px; }
+.md-inline-toc-item.level-4, .md-inline-toc-item.level-5, .md-inline-toc-item.level-6 { margin-left: 36px; }
+
 .md-preview code {
   font-family: var(--mono);
   font-size: .88em;
@@ -499,6 +627,7 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   color: #3d594d;
 }
 .md-preview blockquote > :last-child { margin-bottom: 0; }
+
 .md-preview .md-alert {
   margin: 0 0 1em;
   padding: 10px 14px;
@@ -506,6 +635,7 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   border-left: 4px solid #3c7d61;
   background: #f3f9f5;
 }
+.md-preview .md-alert > :last-child { margin-bottom: 0; }
 .md-preview .md-alert-title { font-weight: 700; font-size: 13.5px; margin-bottom: 4px; }
 .md-preview .md-alert-note { border-color: #2f6f99; background: #f1f7fb; }
 .md-preview .md-alert-note .md-alert-title { color: #20577c; }
@@ -518,7 +648,25 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
 .md-preview .md-alert-caution { border-color: #b74134; background: #fdf3f2; }
 .md-preview .md-alert-caution .md-alert-title { color: #942e23; }
 
-.md-code-block {
+/* KaTeX 数学公式样式 */
+.md-preview .katex { font-size: 1.06em; }
+.md-preview .md-math-block,
+.md-preview .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px;
+}
+.md-preview .md-math-block { margin: 0 0 1em; }
+.md-preview .md-math-block .katex-display { margin: .35em 0; }
+.md-preview .md-math-inline-block .katex-display { margin: .4em 0; }
+.md-preview .md-math-error {
+  color: #ad332b;
+  background: #fdf2f0;
+  border: 1px solid #f1c8c3;
+}
+
+/* 代码块、highlight.js 语法高亮与 Mermaid 图表卡片 */
+.md-code-block, .md-mermaid-block {
   margin: 0 0 1.1em;
   border: 1px solid var(--line);
   border-radius: 11px;
@@ -529,6 +677,7 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 5px 12px;
   background: #edf3ee;
   border-bottom: 1px solid var(--line);
@@ -536,48 +685,83 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   color: var(--muted);
 }
 .md-code-lang { font-family: var(--mono); font-weight: 600; text-transform: lowercase; }
-.md-code-copy {
+.md-code-actions { display: inline-flex; align-items: center; gap: 6px; }
+.md-code-head button {
   min-height: 24px !important;
   padding: 2px 8px !important;
   font-size: 12px !important;
   border-radius: 6px !important;
 }
-.md-code-block pre {
+.md-code-block pre, .md-mermaid-raw {
   margin: 0;
   padding: 13px 15px;
   overflow: auto;
   font: 13.5px/1.65 var(--mono);
   color: #163329;
 }
-.md-code-block pre code {
+.md-mermaid-raw { border-top: 1px solid var(--line); background: #f6f9f5; }
+.md-code-block pre code, .md-mermaid-raw code {
   background: none;
   padding: 0;
   color: inherit;
   font-size: inherit;
 }
-.tok-kw { color: #195f44; font-weight: 600; }
-.tok-str { color: #9c4a26; }
-.tok-num { color: #1d647d; }
-.tok-com { color: #6c8075; font-style: italic; }
-.tok-key { color: #24577a; }
-.tok-tag { color: #1b5e43; font-weight: 600; }
+
+.md-mermaid-stage {
+  background: white;
+  padding: 16px;
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 64px;
+}
+.md-mermaid-stage svg {
+  max-width: 100%;
+  height: auto;
+}
+.md-mermaid-loading {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 12px 0;
+}
+.md-mermaid-error {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fdf2f0;
+  border: 1px solid #f1c8c3;
+  color: #9e2e25;
+  font-size: 13px;
+}
+
+/* highlight.js 浅色植物系配色 */
+.hljs-comment, .hljs-quote { color: #6b8075; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-meta .hljs-keyword { color: #176044; font-weight: 600; }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-meta .hljs-string { color: #9a4722; }
+.hljs-number, .hljs-literal, .hljs-variable, .hljs-template-variable, .hljs-tag .hljs-attr { color: #1c637d; }
+.hljs-title, .hljs-section, .hljs-title.function_, .hljs-title.class_ { color: #1e4f78; font-weight: 600; }
+.hljs-type, .hljs-built_in, .hljs-name, .hljs-selector-id, .hljs-selector-class { color: #225c49; font-weight: 600; }
+.hljs-attr, .hljs-property, .hljs-symbol, .hljs-bullet { color: #24577a; }
+.hljs-deletion { color: #a33329; background: #fdeceb; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
 
 .md-table-wrap { overflow-x: auto; margin: 0 0 1.1em; }
 .md-preview table {
   border-collapse: collapse;
   width: 100%;
+  margin: 0 0 1.1em;
   font-size: 14px;
 }
+.md-table-wrap > table { margin-bottom: 0; }
 .md-preview th, .md-preview td {
   border: 1px solid var(--line);
   padding: 8px 12px;
   text-align: left;
 }
 .md-preview th { background: var(--surface); font-weight: 650; }
-.md-preview .align-center { text-align: center; }
-.md-preview .align-right { text-align: right; }
-.md-preview .align-left { text-align: left; }
-.md-preview img { max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
+.md-preview img { max-width: 100%; height: auto; border-radius: 8px; }
 .md-ext-img, .md-blocked-img {
   display: inline-flex;
   align-items: center;
@@ -590,7 +774,12 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   font-size: 13px;
   color: var(--muted);
 }
-.md-footnotes { margin-top: 24px; font-size: 13.5px; color: var(--muted); }
+.md-footnotes, .md-preview .footnotes {
+  margin-top: 24px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.md-preview .footnotes-sep { margin-bottom: 12px; }
 .md-empty { color: var(--muted); font-size: 14px; }
 
 /* 内容对比工具 */
@@ -778,7 +967,7 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   color: #7c8f84;
   user-select: none;
   background: #fafcfa;
-  border-right: 1px solid #eaeFEA;
+  border-right: 1px solid #eaefea;
   font-variant-numeric: tabular-nums;
   padding-inline: 8px !important;
 }
@@ -840,7 +1029,7 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
 .diff-rendered-wrap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  max-height: 64vh;
+  max-height: 66vh;
   overflow: auto;
 }
 .diff-md-pane { padding: 0 20px 20px; min-width: 0; }
@@ -885,12 +1074,12 @@ output { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 600 clamp(18px, 2
 .length { display: flex; margin: 34px 0 24px; }
 .length strong { min-width: 2em; text-align: center; font-size: 20px; }
 .length input { min-width: 0; flex: 1; }
-fieldset { display: flex; flex-wrap: wrap; gap: 14px 32px; margin: 0 0 18px; padding: 0; border: 0; }
-legend { margin-bottom: 12px; padding: 0; font-weight: 600; }
+.generator fieldset { display: flex; flex-wrap: wrap; gap: 14px 32px; margin: 0 0 18px; padding: 0; border: 0; }
+.generator legend { margin-bottom: 12px; padding: 0; font-weight: 600; }
 label, input[type="range"], input[type="checkbox"] { cursor: pointer; }
 input[type="checkbox"] { width: 16px; height: 16px; margin: 0; }
-small, .generator p { color: var(--muted); font-size: 14px; }
-small { font-family: var(--mono); }
+.generator small, .generator p, .export small { color: var(--muted); font-size: 14px; }
+.generator small { font-family: var(--mono); }
 .generator p { margin: 30px 0 0; border-top: 1px solid var(--line); padding-top: 20px; }
 
 /* 大文件流式模式 */
@@ -909,7 +1098,7 @@ small { font-family: var(--mono); }
 .large input { min-width: 0; }
 .large .term, .large .fields { flex: 2; }
 .rows { max-height: 46vh; overflow: auto; }
-.large-md-preview { max-height: 52vh; overflow: auto; padding: 20px var(--pad); }
+.large-md-preview { max-height: 56vh; overflow: auto; padding: 20px var(--pad); }
 .record { border-bottom: 1px solid #edf0ec; font: 14px/1.6 var(--mono); }
 .record summary { display: flex; cursor: pointer; padding: 7px var(--pad); gap: 18px; }
 .record summary:hover, .record[open] { background: #f6f9f5; }
@@ -928,15 +1117,32 @@ small { font-family: var(--mono); }
 .export small { font-family: inherit; font-size: 13px; }
 
 @media (max-width: 860px) {
-  .md-workspace,
-  .md-workspace:has(.md-toc:not([hidden])) {
+  #markdown:not(.is-fullscreen) .md-workspace,
+  #markdown:not(.is-fullscreen) .md-workspace:has(.md-toc:not([hidden])) {
     grid-template-columns: minmax(0, 1fr);
-    max-height: none;
+    grid-template-rows: auto;
+    height: auto;
+    overflow: visible;
   }
-  .md-toc { border-right: 0; border-bottom: 1px solid var(--line); max-height: 180px; }
-  .md-editor-pane { border-right: 0; border-bottom: 1px solid var(--line); }
-  .md-editor-pane textarea { min-height: 240px; height: 260px; }
-  .md-preview-pane { max-height: 55vh; }
+  #markdown:not(.is-fullscreen) .md-toc {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    height: auto;
+    max-height: 180px;
+  }
+  #markdown:not(.is-fullscreen) .md-editor-pane {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    height: 280px;
+  }
+  #markdown:not(.is-fullscreen) .md-workspace[data-mode="edit"] .md-editor-pane {
+    height: 62vh;
+    border-bottom: 0;
+  }
+  #markdown:not(.is-fullscreen) .md-preview-pane {
+    height: auto;
+    max-height: 68vh;
+  }
   .diff-inputs, .diff-rendered-wrap { grid-template-columns: minmax(0, 1fr); }
   .diff-side[data-side="left"], .diff-md-left { border-right: 0; border-bottom: 1px solid var(--line); }
   .diff-hunk-nav { margin-left: 0; }
@@ -963,7 +1169,7 @@ small { font-family: var(--mono); }
   .result { flex-wrap: wrap; }
   output { flex-basis: 100%; min-height: 3em; padding: 0; }
   .result .copy { flex: 1; }
-  fieldset { gap: 15px 18px; }
+  .generator fieldset { gap: 15px 18px; }
   .large form input, .large .term, .large .fields { flex-basis: 100%; }
   .large form { gap: 6px; }
   .record b { flex-basis: auto; }
@@ -981,4 +1187,37 @@ small { font-family: var(--mono); }
 @media (max-width: 355px) {
   .toolbar { gap: 3px; }
   .toolbar button { padding-inline: 5px; }
+}
+
+/* 打印 / 另存为 PDF 样式：只输出干净的 Markdown 渲染正文、公式与图表 */
+@media print {
+  body { max-width: none; padding: 0; background: white; }
+  header, .title, nav, #markdown .toolbar, #markdown .commands,
+  #markdown .search-bar, #markdown .md-toc, #markdown .md-editor-pane,
+  #markdown .status, #markdown .md-code-actions, #markdown .md-preview-more {
+    display: none !important;
+  }
+  main > section#markdown {
+    position: static !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  #markdown .md-workspace {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  #markdown .md-preview-pane {
+    display: block !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+  .md-code-block, .md-mermaid-block, .md-preview blockquote, .md-preview details {
+    break-inside: avoid;
+  }
 }

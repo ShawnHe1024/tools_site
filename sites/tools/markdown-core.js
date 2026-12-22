@@ -1,11 +1,33 @@
-// 零依赖、防 XSS、支持 GFM 的 Markdown 块级解析器与安全渲染器。
-// 每个块携带 1-based lineStart/lineEnd，便于大文档渐进渲染、同步滚动和渲染态差异高亮。
+// 完整 Markdown 渲染核心：基于 markdown-it + KaTeX (+mhchem) + highlight.js + DOMPurify + 按需 Mermaid。
+// 支持：CommonMark + GFM（表格、任务列表、删除线、自动链接、脚注、GitHub 提示块）、
+// 安全内嵌 HTML 标签（<details>/<summary>、<table>、<div>/<span>、<kbd>/<mark>/<u>/<sub>/<sup>/<ruby>/<center>/<font>/<img> 等）、
+// LaTeX 数学公式（$...$、$$...$$、\(...\)、\[...\]、```math/latex/katex）、
+// Mermaid 流程图/时序图/类图/状态图/甘特图/思维导图等（按需加载 + SVG 缓存防闪烁）、
+// YAML Frontmatter 元信息头、==高亮==、[TOC] 目录宏，以及源码行号映射（用于同步滚动与渲染态对比）。
+
+import { DOMPurify, MarkdownIt, footnotePlugin, hljs } from './vendor/markdown-deps.js?v=4';
+import katex from './vendor/katex.js?v=4';
 
 const NAMED_ENTITIES = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0',
-  copy: '©', reg: '®', trade: '™', mdash: '—', ndash: '–', hellip: '…',
-  laquo: '«', raquo: '»', times: '×', divide: '÷', plusmn: '±', middot: '·'
+  copy: '©', reg: '®', trade: '™', mdash: '—', ndash: '–', hellip: '…'
 };
+
+const ALERT_TITLES = {
+  note: '说明',
+  tip: '提示',
+  important: '重要',
+  warning: '注意',
+  caution: '警告'
+};
+
+const MATH_FENCE_LANGS = new Set(['math', 'latex', 'tex', 'katex']);
+
+// Mermaid 已渲染 SVG 缓存，编辑文档其他部分时直接同步复用，消除图表闪烁。
+const mermaidSvgCache = new Map();
+const MAX_MERMAID_CACHE = 120;
+let mermaidPromise = null;
+let mermaidIdSeq = 0;
 
 export function escapeHtml(str) {
   return String(str)
@@ -16,14 +38,14 @@ export function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-function decodeHtmlEntities(str) {
-  return str.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (full, body) => {
+function decodeEntities(str) {
+  return String(str).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (full, body) => {
     if (body[0] === '#') {
-      const num = body[1] === 'x' || body[1] === 'X'
+      const code = body[1] === 'x' || body[1] === 'X'
         ? parseInt(body.slice(2), 16)
         : parseInt(body.slice(1), 10);
-      if (Number.isFinite(num) && num > 0 && num <= 0x10ffff) {
-        try { return String.fromCodePoint(num); } catch { return full; }
+      if (Number.isFinite(code) && code > 0 && code <= 0x10ffff) {
+        try { return String.fromCodePoint(code); } catch { return full; }
       }
       return full;
     }
@@ -33,28 +55,32 @@ function decodeHtmlEntities(str) {
 }
 
 /**
- * 严格清洗链接和图片地址，拦截 javascript:/vbscript:/data: 等潜在 XSS 协议。
+ * 校验并清洗 URL，拦截 javascript:/vbscript:/data:text/html 等危险协议。
  */
 export function sanitizeUrl(rawUrl, isImage = false) {
-  const cleaned = decodeHtmlEntities(String(rawUrl || ''))
+  const cleaned = decodeEntities(String(rawUrl || ''))
     .replace(/[\u0000-\u001f\u007f]+/g, '')
     .trim();
   if (!cleaned) return { ok: false, external: false, url: '' };
 
-  if (isImage && /^data:image\/(png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(cleaned)) {
-    return { ok: true, external: false, url: cleaned.replace(/\s+/g, '') };
+  if (isImage) {
+    if (/^data:image\/(png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(cleaned)) {
+      return { ok: true, external: false, url: cleaned.replace(/\s+/g, '') };
+    }
+    if (/^blob:/i.test(cleaned)) {
+      return { ok: true, external: false, url: cleaned };
+    }
   }
   if (/^https?:\/\//i.test(cleaned)) {
     return { ok: true, external: true, url: cleaned };
   }
-  if (!isImage && /^mailto:/i.test(cleaned)) {
+  if (!isImage && /^(mailto|tel):/i.test(cleaned)) {
     return { ok: true, external: true, url: cleaned };
   }
   if (cleaned.startsWith('#') || cleaned.startsWith('/') || cleaned.startsWith('./') || cleaned.startsWith('../')) {
     if (cleaned.startsWith('//')) return { ok: false, external: false, url: '' };
     return { ok: true, external: false, url: cleaned };
   }
-  // 相对路径（首个 / ? # 之前不含冒号）
   const colon = cleaned.indexOf(':');
   const slash = cleaned.search(/[/?#]/);
   if (colon === -1 || (slash !== -1 && slash < colon)) {
@@ -63,10 +89,27 @@ export function sanitizeUrl(rawUrl, isImage = false) {
   return { ok: false, external: false, url: '' };
 }
 
+function sanitizeInlineStyle(styleValue) {
+  if (!styleValue) return '';
+  const raw = String(styleValue);
+  // 拦截 CSS url() 外链请求、expression()、@import、behavior 等潜在泄露与攻击向量
+  if (/url\s*\(|expression\s*\(|@import|javascript:|vbscript:|-moz-binding|behavior\s*:/i.test(raw)) {
+    return raw
+      .split(';')
+      .map(decl => decl.trim())
+      .filter(decl => decl && !/url\s*\(|expression\s*\(|@import|javascript:|vbscript:|-moz-binding|behavior\s*:|position\s*:\s*fixed/i.test(decl))
+      .join('; ');
+  }
+  if (/position\s*:\s*fixed/i.test(raw)) {
+    return raw.replace(/position\s*:\s*fixed/gi, 'position: relative');
+  }
+  return raw;
+}
+
 function slugify(text, used) {
-  const base = text
+  const base = String(text || '')
     .toLowerCase()
-    .replace(/[`*_~[\]()]/g, '')
+    .replace(/[`*_~[\]()<>]/g, '')
     .trim()
     .replace(/[^\p{L}\p{N}\s-]/gu, '')
     .replace(/\s+/g, '-') || 'section';
@@ -77,979 +120,1099 @@ function slugify(text, used) {
   return slug;
 }
 
-// 轻量词法高亮（纯静态 class，符合严格 style-src 'self' CSP）
-const KEYWORDS = new Set([
-  'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'def', 'default',
-  'delete', 'do', 'elif', 'else', 'enum', 'export', 'extends', 'false', 'finally', 'fn', 'for',
-  'from', 'func', 'function', 'go', 'if', 'impl', 'import', 'in', 'interface', 'let', 'match',
-  'mut', 'new', 'nil', 'None', 'null', 'of', 'package', 'private', 'pub', 'public', 'raise',
-  'return', 'self', 'static', 'struct', 'super', 'switch', 'this', 'throw', 'true', 'True',
-  'False', 'try', 'type', 'typeof', 'undefined', 'use', 'var', 'void', 'while', 'with', 'yield',
-  'SELECT', 'FROM', 'WHERE', 'INSERT', 'INTO', 'UPDATE', 'DELETE', 'JOIN', 'LEFT', 'RIGHT',
-  'INNER', 'GROUP', 'ORDER', 'BY', 'LIMIT', 'AS', 'AND', 'OR', 'NOT', 'CREATE', 'TABLE', 'VALUES',
-  'select', 'from', 'where', 'insert', 'into', 'update', 'delete', 'join', 'group', 'order', 'by', 'limit'
-]);
+function renderKatexSafe(tex, displayMode) {
+  const trimmed = String(tex || '').trim();
+  if (!trimmed) return '';
+  try {
+    return katex.renderToString(trimmed, {
+      displayMode,
+      throwOnError: false,
+      strict: false,
+      trust: false,
+      output: 'htmlAndMathml'
+    });
+  } catch (error) {
+    const cls = displayMode ? 'md-math-error md-math-block' : 'md-math-error';
+    return '<code class="' + cls + '" title="' + escapeHtml(error.message || '公式语法错误') + '">' +
+      escapeHtml(trimmed) + '</code>';
+  }
+}
 
 export function highlightCode(code, lang) {
-  const l = (lang || '').toLowerCase().trim();
-  // 超长代码块跳过词法着色保证大文档瞬时渲染
-  if (!l || code.length > 30000) return escapeHtml(code);
+  const raw = String(code || '');
+  const cleanLang = String(lang || '').trim().toLowerCase().split(/\s+/)[0];
+  if (raw.length > 60000) return escapeHtml(raw);
+  if (cleanLang && hljs.getLanguage(cleanLang)) {
+    try {
+      return hljs.highlight(raw, { language: cleanLang, ignoreIllegals: true }).value;
+    } catch {
+      return escapeHtml(raw);
+    }
+  }
+  return escapeHtml(raw);
+}
 
-  if (l === 'json' || l === 'jsonl') {
-    const tokenRe = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
-    let out = '';
-    let last = 0;
-    let m;
-    while ((m = tokenRe.exec(code)) !== null) {
-      if (m.index > last) out += escapeHtml(code.slice(last, m.index));
-      if (m[1]) {
-        if (m[2]) out += '<span class="tok-key">' + escapeHtml(m[1]) + '</span>' + escapeHtml(m[2]);
-        else out += '<span class="tok-str">' + escapeHtml(m[1]) + '</span>';
-      } else if (m[3]) {
-        out += '<span class="tok-kw">' + escapeHtml(m[3]) + '</span>';
-      } else {
-        out += '<span class="tok-num">' + escapeHtml(m[0]) + '</span>';
+/**
+ * 提取顶部 YAML Frontmatter（若存在），并保持正文精确行号偏移。
+ */
+function extractFrontmatter(lines) {
+  if (lines.length < 3 || lines[0].trim() !== '---') return null;
+  let endIdx = -1;
+  const maxScan = Math.min(lines.length, 80);
+  for (let i = 1; i < maxScan; i++) {
+    const trimmed = lines[i].trim();
+    if (trimmed === '---' || trimmed === '...') {
+      endIdx = i;
+      break;
+    }
+  }
+  if (endIdx <= 1) return null;
+  const bodyLines = lines.slice(1, endIdx);
+  const entries = [];
+  for (const line of bodyLines) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    const m = line.match(/^([A-Za-z0-9_\u4e00-\u9fa5.-]+)\s*:\s*(.*)$/);
+    if (m) {
+      entries.push([m[1].trim(), m[2].trim().replace(/^["']|["']$/g, '')]);
+    } else if (entries.length && /^\s+-\s+(.+)$/.test(line)) {
+      const item = line.replace(/^\s+-\s+/, '').trim().replace(/^["']|["']$/g, '');
+      const prev = entries[entries.length - 1];
+      prev[1] = prev[1] ? prev[1] + ', ' + item : item;
+    } else {
+      // 非标准 YAML frontmatter（例如两个紧邻的分隔线段落），放弃提取按普通 Markdown 解析
+      return null;
+    }
+  }
+  if (!entries.length) return null;
+  return {
+    entries,
+    endLineIndex: endIdx,
+    lineStart: 1,
+    lineEnd: endIdx + 1
+  };
+}
+
+/**
+ * 在非代码块行中，将表格行里数学公式内部的未转义竖线 `|` 替换为 `\vert `，防止拆碎 GFM 表格单元格。
+ */
+function protectPipesInTableMath(lines) {
+  let inFence = null;
+  return lines.map(line => {
+    const fence = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (fence) {
+      if (!inFence) inFence = { ch: fence[1][0], len: fence[1].length };
+      else if (line.match(new RegExp('^ {0,3}' + inFence.ch + '{' + inFence.len + ',}\\s*$'))) inFence = null;
+      return line;
+    }
+    if (inFence || !line.includes('|') || (!line.includes('$') && !line.includes('\\('))) return line;
+    // 保护 $...$ 与 \(...\) 中的裸 |
+    return line
+      .replace(/\\\((.+?)\\\)/g, (m, inner) => '\\(' + inner.replace(/(?<!\\)\|/g, '\\vert ') + '\\)')
+      .replace(/(?<!\\|\$)\$(?!\$|\s)((?:\\.|[^$\\])+?)(?<!\s|\$)\$(?!\$|\d)/g, (m, inner) =>
+        '$' + inner.replace(/(?<!\\)\|/g, '\\vert ') + '$'
+      );
+  });
+}
+
+/**
+ * markdown-it 块级数学公式规则：支持 $$...$$ 与 \[...\]（单行或多行）。
+ */
+function mathBlockPlugin(md) {
+  md.block.ruler.before('fence', 'math_block', (state, startLine, endLine, silent) => {
+    const startPos = state.bMarks[startLine] + state.tShift[startLine];
+    const maxPos = state.eMarks[startLine];
+    if (startPos + 2 > maxPos) return false;
+
+    const src = state.src;
+    const head2 = src.slice(startPos, startPos + 2);
+    let closeDelim = '';
+    if (head2 === '$$') closeDelim = '$$';
+    else if (head2 === '\\[') closeDelim = '\\]';
+    else return false;
+
+    let firstLineRest = src.slice(startPos + 2, maxPos);
+    // 若同一行包含闭合符且其后只有空白，则按单行块级公式处理
+    const sameLineClose = firstLineRest.indexOf(closeDelim);
+    if (sameLineClose !== -1) {
+      const after = firstLineRest.slice(sameLineClose + 2).trim();
+      if (after === '') {
+        if (silent) return true;
+        const token = state.push('math_block', 'div', 0);
+        token.block = true;
+        token.content = firstLineRest.slice(0, sameLineClose);
+        token.map = [startLine, startLine + 1];
+        state.line = startLine + 1;
+        return true;
       }
-      last = tokenRe.lastIndex;
+      // 同一行闭合后仍有其他文字（如 `$$a$$ 文字`），交由段落内联公式处理
+      return false;
     }
-    if (last < code.length) out += escapeHtml(code.slice(last));
-    return out;
-  }
 
-  const supported = new Set([
-    'js', 'javascript', 'ts', 'typescript', 'jsx', 'tsx', 'mjs', 'cjs',
-    'py', 'python', 'sh', 'bash', 'zsh', 'shell', 'sql', 'css', 'go', 'rust', 'rs',
-    'java', 'c', 'cpp', 'cc', 'h', 'yaml', 'yml', 'toml', 'html', 'xml'
-  ]);
-  if (!supported.has(l)) return escapeHtml(code);
+    let nextLine = startLine;
+    let found = false;
+    const lines = [firstLineRest];
 
-  if (l === 'html' || l === 'xml') {
-    const re = /(<!--[\s\S]*?-->)|(<\/?[A-Za-z][\w:-]*)|(\s[A-Za-z_:][\w:.-]*)(?==)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/g;
-    let out = '';
-    let last = 0;
-    let m;
-    while ((m = re.exec(code)) !== null) {
-      if (m.index > last) out += escapeHtml(code.slice(last, m.index));
-      if (m[1]) out += '<span class="tok-com">' + escapeHtml(m[1]) + '</span>';
-      else if (m[2]) out += '<span class="tok-tag">' + escapeHtml(m[2]) + '</span>';
-      else if (m[3]) out += '<span class="tok-key">' + escapeHtml(m[3]) + '</span>';
-      else if (m[4]) out += '<span class="tok-str">' + escapeHtml(m[4]) + '</span>';
-      last = re.lastIndex;
+    while (++nextLine < endLine) {
+      const lStart = state.bMarks[nextLine] + state.tShift[nextLine];
+      const lMax = state.eMarks[nextLine];
+      const lineText = src.slice(lStart, lMax);
+      const trimmed = lineText.trimEnd();
+      if (trimmed.endsWith(closeDelim)) {
+        const cutPos = trimmed.length - closeDelim.length;
+        // 确保不是被反斜杠转义的 \$
+        if (closeDelim === '$$' && cutPos > 0 && trimmed[cutPos - 1] === '\\') {
+          lines.push(lineText);
+          continue;
+        }
+        lines.push(trimmed.slice(0, cutPos));
+        found = true;
+        break;
+      }
+      lines.push(lineText);
     }
-    if (last < code.length) out += escapeHtml(code.slice(last));
-    return out;
-  }
 
-  const hashComment = ['py', 'python', 'sh', 'bash', 'zsh', 'shell', 'yaml', 'yml', 'toml'].includes(l);
-  const re = hashComment
-    ? /(#[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(0x[\da-fA-F]+|\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)\b/g
-    : /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|--[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(0x[\da-fA-F]+|\d+(?:\.\d+)?)\b|\b([A-Za-z_]\w*)\b/g;
+    if (!found) return false;
+    if (silent) return true;
 
-  let out = '';
-  let last = 0;
-  let m;
-  while ((m = re.exec(code)) !== null) {
-    if (m.index > last) out += escapeHtml(code.slice(last, m.index));
-    if (m[1]) out += '<span class="tok-com">' + escapeHtml(m[1]) + '</span>';
-    else if (m[2]) out += '<span class="tok-str">' + escapeHtml(m[2]) + '</span>';
-    else if (m[3]) out += '<span class="tok-num">' + escapeHtml(m[3]) + '</span>';
-    else if (m[4] && KEYWORDS.has(m[4])) out += '<span class="tok-kw">' + escapeHtml(m[4]) + '</span>';
-    else out += escapeHtml(m[0]);
-    last = re.lastIndex;
+    const token = state.push('math_block', 'div', 0);
+    token.block = true;
+    token.content = lines.join('\n');
+    token.map = [startLine, nextLine + 1];
+    state.line = nextLine + 1;
+    return true;
+  }, {
+    alt: ['paragraph', 'reference', 'blockquote', 'list']
+  });
+
+  // [TOC] / [[toc]] 独立目录宏
+  md.block.ruler.before('paragraph', 'toc_macro', (state, startLine, endLine, silent) => {
+    const startPos = state.bMarks[startLine] + state.tShift[startLine];
+    const maxPos = state.eMarks[startLine];
+    const lineText = state.src.slice(startPos, maxPos).trim();
+    if (!/^\[?\[toc\]\]?$/i.test(lineText)) return false;
+    if (silent) return true;
+    const token = state.push('toc_inline', 'nav', 0);
+    token.block = true;
+    token.map = [startLine, startLine + 1];
+    state.line = startLine + 1;
+    return true;
+  });
+}
+
+/**
+ * markdown-it 行内数学公式与 ==高亮== 规则：支持 $$...$$、\[...\]、\(...\)、$...$、==...==。
+ */
+function mathAndMarkInlinePlugin(md) {
+  md.inline.ruler.before('escape', 'math_inline', (state, silent) => {
+    const src = state.src;
+    const pos = state.pos;
+    const max = state.posMax;
+
+    // 1) \(...\) 或 \[...\]
+    if (src[pos] === '\\' && pos + 3 < max && (src[pos + 1] === '(' || src[pos + 1] === '[')) {
+      const isDisplay = src[pos + 1] === '[';
+      const closeSeq = isDisplay ? '\\]' : '\\)';
+      const end = src.indexOf(closeSeq, pos + 2);
+      if (end !== -1 && end > pos + 2) {
+        if (!silent) {
+          const token = state.push(isDisplay ? 'math_inline_display' : 'math_inline', 'span', 0);
+          token.content = src.slice(pos + 2, end);
+        }
+        state.pos = end + 2;
+        return true;
+      }
+    }
+
+    if (src[pos] !== '$') return false;
+    if (pos > 0 && src[pos - 1] === '\\') return false;
+
+    // 2) 行内 $$...$$
+    if (pos + 3 < max && src[pos + 1] === '$') {
+      let searchFrom = pos + 2;
+      while (searchFrom < max) {
+        const end = src.indexOf('$$', searchFrom);
+        if (end === -1) return false;
+        if (src[end - 1] !== '\\') {
+          const content = src.slice(pos + 2, end);
+          if (content.trim()) {
+            if (!silent) {
+              const token = state.push('math_inline_display', 'span', 0);
+              token.content = content;
+            }
+            state.pos = end + 2;
+            return true;
+          }
+          return false;
+        }
+        searchFrom = end + 2;
+      }
+      return false;
+    }
+
+    // 3) 单美元符 $...$（遵循 Pandoc / GitHub 规则，避免误伤 $100 and $200 或 $10-$20）
+    const nextCh = src[pos + 1];
+    if (!nextCh || nextCh === ' ' || nextCh === '\t' || nextCh === '\n' || nextCh === '$') {
+      return false;
+    }
+
+    let i = pos + 1;
+    while (i < max) {
+      if (src[i] === '\\') {
+        i += 2;
+        continue;
+      }
+      if (src[i] === '`') return false; // 不跨越行内代码反引号
+      if (src[i] === '$') {
+        const prevCh = src[i - 1];
+        const afterCh = i + 1 < max ? src[i + 1] : '';
+        if (
+          prevCh !== ' ' &&
+          prevCh !== '\t' &&
+          prevCh !== '\n' &&
+          afterCh !== '$' &&
+          !(afterCh >= '0' && afterCh <= '9')
+        ) {
+          const content = src.slice(pos + 1, i);
+          if (!silent) {
+            const token = state.push('math_inline', 'span', 0);
+            token.content = content;
+          }
+          state.pos = i + 1;
+          return true;
+        }
+        // TeX 单美元公式内部不可能出现未转义的 $，首个未转义 $ 不合法时直接放弃，避免吞噬后续公式
+        return false;
+      }
+      i++;
+    }
+    return false;
+  });
+
+  // ==高亮文字==
+  md.inline.ruler.before('emphasis', 'mark_highlight', (state, silent) => {
+    const src = state.src;
+    const pos = state.pos;
+    if (src[pos] !== '=' || src[pos + 1] !== '=') return false;
+    if (src[pos + 2] === '=' || src[pos + 2] === ' ' || !src[pos + 2]) return false;
+    const close = src.indexOf('==', pos + 2);
+    if (close === -1 || src[close - 1] === ' ' || src[close - 1] === '\n') return false;
+    const inner = src.slice(pos + 2, close);
+    if (!inner || inner.includes('\n')) return false;
+    if (!silent) {
+      state.push('mark_open', 'mark', 1);
+      const textTok = state.push('text', '', 0);
+      textTok.content = inner;
+      state.push('mark_close', 'mark', -1);
+    }
+    state.pos = close + 2;
+    return true;
+  });
+}
+
+/**
+ * GitHub Alerts (> [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] / [!CAUTION]) 与任务列表 (- [x] / - [ ]) 规则。
+ */
+function gfmEnhancementsPlugin(md) {
+  md.core.ruler.after('inline', 'gfm_alerts_and_tasks', state => {
+    const tokens = state.tokens;
+
+    // 1) GitHub Alerts
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokens[i].type !== 'blockquote_open') continue;
+      // 找到对应的 blockquote_close
+      let depth = 1;
+      let closeIdx = -1;
+      for (let j = i + 1; j < tokens.length; j++) {
+        if (tokens[j].type === 'blockquote_open') depth++;
+        else if (tokens[j].type === 'blockquote_close') {
+          depth--;
+          if (depth === 0) { closeIdx = j; break; }
+        }
+      }
+      if (closeIdx === -1 || i + 2 >= closeIdx) continue;
+      if (tokens[i + 1].type !== 'paragraph_open' || tokens[i + 2].type !== 'inline') continue;
+
+      const inlineTok = tokens[i + 2];
+      const match = inlineTok.content.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|$)/i);
+      if (!match) continue;
+
+      const kind = match[1].toLowerCase();
+      tokens[i].type = 'alert_open';
+      tokens[i].tag = 'div';
+      tokens[i].meta = { kind, title: ALERT_TITLES[kind] || kind.toUpperCase() };
+      tokens[closeIdx].type = 'alert_close';
+      tokens[closeIdx].tag = 'div';
+
+      // 从首段移除 `[!TIP]` 标记行
+      const rest = inlineTok.content.slice(match[0].length);
+      if (!rest.trim()) {
+        // 整段只有 [!TIP]，移除该空段落
+        tokens.splice(i + 1, 3);
+      } else {
+        inlineTok.content = rest;
+        if (inlineTok.children && inlineTok.children.length) {
+          // 重新解析首段剩余行内 token
+          const newChildren = [];
+          state.md.inline.parse(rest, state.md, state.env, newChildren);
+          inlineTok.children = newChildren;
+        }
+      }
+    }
+
+    // 2) GFM 任务列表 (- [ ] / - [x])
+    for (let i = 2; i < tokens.length; i++) {
+      if (tokens[i].type !== 'inline') continue;
+      if (tokens[i - 1].type !== 'paragraph_open' || tokens[i - 2].type !== 'list_item_open') continue;
+      const inlineTok = tokens[i];
+      const firstChild = inlineTok.children?.[0];
+      if (!firstChild || firstChild.type !== 'text') continue;
+      const m = firstChild.content.match(/^\[([ xX])\](?:[ \t]+|$)/);
+      if (!m) continue;
+
+      const checked = m[1].toLowerCase() === 'x';
+      firstChild.content = firstChild.content.slice(m[0].length);
+      inlineTok.content = inlineTok.content.replace(/^\[([ xX])\](?:[ \t]+|$)/, '');
+
+      const cbToken = new state.Token('task_checkbox', 'input', 0);
+      cbToken.meta = { checked };
+      inlineTok.children.unshift(cbToken);
+
+      tokens[i - 2].attrJoin('class', 'md-task-item');
+      // 向上寻找最近的 bullet_list_open / ordered_list_open
+      let listDepth = 0;
+      for (let k = i - 3; k >= 0; k--) {
+        if (tokens[k].type === 'bullet_list_close' || tokens[k].type === 'ordered_list_close') listDepth++;
+        else if (tokens[k].type === 'bullet_list_open' || tokens[k].type === 'ordered_list_open') {
+          if (listDepth === 0) {
+            tokens[k].attrJoin('class', 'md-task-list');
+            break;
+          }
+          listDepth--;
+        }
+      }
+    }
+  });
+}
+
+function createMarkdownEngine() {
+  const md = new MarkdownIt({
+    html: true,
+    linkify: true,
+    typographer: false
+  });
+  md.linkify.set({ fuzzyEmail: false });
+  md.use(footnotePlugin);
+  md.use(mathBlockPlugin);
+  md.use(mathAndMarkInlinePlugin);
+  md.use(gfmEnhancementsPlugin);
+  return md;
+}
+
+const mdEngine = createMarkdownEngine();
+
+function createNonce() {
+  const bytes = new Uint8Array(8);
+  globalThis.crypto.getRandomValues(bytes);
+  let hex = '';
+  for (const b of bytes) hex += b.toString(16).padStart(2, '0');
+  return hex;
+}
+
+function makeSlot(env, trustedHtml) {
+  const id = env.slots.length;
+  env.slots.push(trustedHtml);
+  return 'MDSLOT_' + env.nonce + '_' + id + '_END';
+}
+
+function restoreSlots(sanitizedHtml, env) {
+  if (!env.slots.length) return sanitizedHtml;
+  const re = new RegExp('MDSLOT_' + env.nonce + '_(\\d+)_END', 'g');
+  return sanitizedHtml.replace(re, (_, idx) => env.slots[Number(idx)] ?? '');
+}
+
+function buildMermaidCardHtml(rawCode, tok, env) {
+  env.hasMermaid = true;
+  const trimmed = rawCode.trim();
+  const cachedSvg = mermaidSvgCache.get(trimmed);
+  const renderedClass = cachedSvg ? ' md-mermaid-rendered' : '';
+  const dlHidden = cachedSvg ? '' : ' hidden';
+  const stageInner = cachedSvg
+    ? cachedSvg
+    : '<div class="md-mermaid-loading">正在渲染 Mermaid 图表…</div>';
+  const attrs = formatTokenLineAndDiffAttrs(tok, env, 'md-mermaid-block' + renderedClass);
+
+  return '<div' + attrs + '>' +
+    '<div class="md-code-head md-mermaid-head">' +
+    '<span class="md-code-lang">mermaid</span>' +
+    '<div class="md-code-actions">' +
+    '<button type="button" class="md-mermaid-toggle" aria-pressed="false">查看源码</button>' +
+    '<button type="button" class="md-mermaid-svg-dl"' + dlHidden + '>下载 SVG</button>' +
+    '<button type="button" class="md-code-copy">复制代码</button>' +
+    '</div>' +
+    '</div>' +
+    '<div class="md-mermaid-stage">' + stageInner + '</div>' +
+    '<pre class="md-mermaid-raw" hidden><code>' + escapeHtml(rawCode) + '</code></pre>' +
+    '</div>';
+}
+
+function buildCodeCardHtml(rawCode, lang, tok, env) {
+  const label = lang ? escapeHtml(lang) : '代码';
+  const highlighted = highlightCode(rawCode.replace(/\n$/, ''), lang);
+  const attrs = formatTokenLineAndDiffAttrs(tok, env, 'md-code-block');
+  return '<div' + attrs + '>' +
+    '<div class="md-code-head">' +
+    '<span class="md-code-lang">' + label + '</span>' +
+    '<div class="md-code-actions">' +
+    '<button type="button" class="md-code-copy">复制代码</button>' +
+    '</div>' +
+    '</div>' +
+    '<pre><code class="hljs">' + highlighted + '</code></pre>' +
+    '</div>';
+}
+
+function buildFrontmatterHtml(fm, diffClass = '') {
+  const cls = ['md-frontmatter', diffClass].filter(Boolean).join(' ');
+  const rows = fm.entries.map(([k, v]) =>
+    '<div class="md-fm-item"><dt>' + escapeHtml(k) + '</dt><dd>' + escapeHtml(v) + '</dd></div>'
+  ).join('');
+  return '<div class="' + cls + '" data-line-start="' + fm.lineStart + '" data-line-end="' + fm.lineEnd + '">' +
+    '<dl class="md-fm-grid">' + rows + '</dl>' +
+    '</div>';
+}
+
+function buildInlineTocHtml(headings) {
+  if (!headings.length) return '';
+  const items = headings.map(h =>
+    '<li class="md-inline-toc-item level-' + h.level + '">' +
+    '<a href="#' + escapeHtml(h.id) + '">' + escapeHtml(h.text || '(无标题)') + '</a>' +
+    '</li>'
+  ).join('');
+  return '<nav class="md-inline-toc" aria-label="文档目录">' +
+    '<div class="md-inline-toc-title">目录</div>' +
+    '<ul>' + items + '</ul>' +
+    '</nav>';
+}
+
+// 配置自定义渲染规则
+mdEngine.renderer.rules.math_inline = (tokens, idx, opts, env) =>
+  makeSlot(env, renderKatexSafe(tokens[idx].content, false));
+
+mdEngine.renderer.rules.math_inline_display = (tokens, idx, opts, env) =>
+  makeSlot(env, '<span class="md-math-inline-block">' + renderKatexSafe(tokens[idx].content, true) + '</span>');
+
+mdEngine.renderer.rules.math_block = (tokens, idx, opts, env) => {
+  const tok = tokens[idx];
+  const lineAttr = formatTokenLineAndDiffAttrs(tok, env, 'md-math-block');
+  return makeSlot(env, '<div' + lineAttr + '>' + renderKatexSafe(tok.content, true) + '</div>');
+};
+
+mdEngine.renderer.rules.task_checkbox = (tokens, idx, opts, env) => {
+  const checked = tokens[idx].meta?.checked ? ' checked' : '';
+  return makeSlot(env, '<input type="checkbox" disabled' + checked + ' aria-label="任务项"> ');
+};
+
+mdEngine.renderer.rules.alert_open = (tokens, idx, opts, env) => {
+  const tok = tokens[idx];
+  const { kind, title } = tok.meta;
+  const lineAttr = formatTokenLineAndDiffAttrs(tok, env, 'md-alert md-alert-' + kind);
+  return '<div' + lineAttr + '><div class="md-alert-title">' + escapeHtml(title) + '</div>';
+};
+
+mdEngine.renderer.rules.alert_close = () => '</div>\n';
+
+mdEngine.renderer.rules.toc_inline = (tokens, idx, opts, env) => 'MDTOC_' + env.nonce + '_END';
+
+mdEngine.renderer.rules.fence = (tokens, idx, opts, env) => {
+  const tok = tokens[idx];
+  const info = (tok.info || '').trim();
+  const lang = info.split(/\s+/)[0].toLowerCase();
+  if (lang === 'mermaid') {
+    return makeSlot(env, buildMermaidCardHtml(tok.content, tok, env));
   }
-  if (last < code.length) out += escapeHtml(code.slice(last));
+  if (MATH_FENCE_LANGS.has(lang)) {
+    const lineAttr = formatTokenLineAndDiffAttrs(tok, env, 'md-math-block');
+    return makeSlot(env, '<div' + lineAttr + '>' + renderKatexSafe(tok.content, true) + '</div>');
+  }
+  return makeSlot(env, buildCodeCardHtml(tok.content, lang, tok, env));
+};
+
+mdEngine.renderer.rules.code_block = (tokens, idx, opts, env) => {
+  const tok = tokens[idx];
+  return makeSlot(env, buildCodeCardHtml(tok.content, '', tok, env));
+};
+
+// 支持 <details><summary>...</summary>内部无空行直接写 Markdown</details> 以及 <pre class="mermaid">
+mdEngine.renderer.rules.html_block = (tokens, idx, opts, env) => {
+  const tok = tokens[idx];
+  const raw = tok.content;
+  const mermaidPre = raw.match(/^\s*<(?:pre|div)\s+class=["'][^"']*\bmermaid\b[^"']*["'][^>]*>([\s\S]*?)<\/(?:pre|div)>\s*$/i);
+  if (mermaidPre) {
+    return makeSlot(env, buildMermaidCardHtml(decodeEntities(mermaidPre[1]), tok, env));
+  }
+  // <details> 内部紧贴 </summary> 的 Markdown 递归解析（使用独立 subEnv，防止外层 footnotes 注入到 details 内部）
+  const detailsMatch = raw.match(/^(\s*<details\b[^>]*>\s*<summary\b[^>]*>[\s\S]*?<\/summary>)\r?\n([\s\S]*?)\r?\n(<\/details>\s*)$/i);
+  if (detailsMatch && !env.inDetails) {
+    const subEnv = {
+      nonce: env.nonce,
+      slots: env.slots,
+      lineOffset: 0,
+      lineDiffMap: null,
+      hasMermaid: false,
+      inDetails: true
+    };
+    const innerRendered = mdEngine.render(detailsMatch[2], subEnv);
+    if (subEnv.hasMermaid) env.hasMermaid = true;
+    return detailsMatch[1] + '\n' + innerRendered + '\n' + detailsMatch[3];
+  }
+  return raw;
+};
+
+// 为表格外包裹横向滚动容器，支持宽表格不撑破页面
+const defaultTableOpen = mdEngine.renderer.rules.table_open ||
+  ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
+const defaultTableClose = mdEngine.renderer.rules.table_close ||
+  ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
+
+mdEngine.renderer.rules.table_open = (tokens, idx, options, env, self) => {
+  const lineAttr = formatTokenLineAndDiffAttrs(tokens[idx], env, 'md-table-wrap');
+  // 清除 table 自身重复的 diff class
+  return '<div' + lineAttr + '>' + defaultTableOpen(tokens, idx, options, env, self);
+};
+mdEngine.renderer.rules.table_close = (tokens, idx, options, env, self) =>
+  defaultTableClose(tokens, idx, options, env, self) + '</div>';
+
+function computeDiffClass(lineStart, lineEnd, lineDiffMap) {
+  if (!lineDiffMap || !lineStart) return '';
+  let cls = '';
+  const end = Math.max(lineStart, lineEnd || lineStart);
+  for (let ln = lineStart; ln <= end; ln++) {
+    const hit = lineDiffMap.get(ln);
+    if (hit) {
+      cls = hit;
+      if (hit === 'md-diff-mod') break;
+    }
+  }
+  return cls;
+}
+
+function formatTokenLineAndDiffAttrs(token, env, baseClass = '') {
+  let lineStart = 0;
+  let lineEnd = 0;
+  if (token.map) {
+    lineStart = token.map[0] + 1 + (env.lineOffset || 0);
+    lineEnd = Math.max(lineStart, token.map[1] + (env.lineOffset || 0));
+  }
+  const diffCls = computeDiffClass(lineStart, lineEnd, env.lineDiffMap);
+  const fullClass = [baseClass, diffCls].filter(Boolean).join(' ');
+  const clsAttr = fullClass ? ' class="' + fullClass + '"' : '';
+  const lineAttr = lineStart
+    ? ' data-line-start="' + lineStart + '" data-line-end="' + lineEnd + '"'
+    : '';
+  return clsAttr + lineAttr;
+}
+
+// 为常规块级开标签挂载 data-line-start / data-line-end 和 diff 高亮类名
+for (const ruleName of ['paragraph_open', 'heading_open', 'blockquote_open', 'bullet_list_open', 'ordered_list_open', 'hr']) {
+  const fallback = mdEngine.renderer.rules[ruleName] ||
+    ((tokens, idx, options, env, self) => self.renderToken(tokens, idx, options));
+  mdEngine.renderer.rules[ruleName] = (tokens, idx, options, env, self) => {
+    const tok = tokens[idx];
+    if (tok.map && tok.level === 0) {
+      const lineStart = tok.map[0] + 1 + (env.lineOffset || 0);
+      const lineEnd = Math.max(lineStart, tok.map[1] + (env.lineOffset || 0));
+      tok.attrSet('data-line-start', String(lineStart));
+      tok.attrSet('data-line-end', String(lineEnd));
+      const diffCls = computeDiffClass(lineStart, lineEnd, env.lineDiffMap);
+      if (diffCls) tok.attrJoin('class', diffCls);
+    }
+    return fallback(tokens, idx, options, env, self);
+  };
+}
+
+function buildExternalImageCardHtml(alt, url) {
+  const altEsc = escapeHtml(alt || '外部图片');
+  const urlEsc = escapeHtml(url);
+  return '<span class="md-ext-img">' +
+    '<span class="md-ext-img-label">图片：' + altEsc + '</span>' +
+    '<a href="' + urlEsc + '" target="_blank" rel="noopener noreferrer">查看原图 ↗</a>' +
+    '</span>';
+}
+
+const PURIFY_CONFIG = {
+  ADD_TAGS: [
+    'center', 'font', 'details', 'summary', 'kbd', 'mark', 'ruby', 'rt', 'rp',
+    'abbr', 'figure', 'figcaption', 'picture', 'source', 'wbr', 'ins', 'del',
+    'sub', 'sup', 'dl', 'dt', 'dd', 'colgroup', 'col', 'caption'
+  ],
+  ADD_ATTR: [
+    'target', 'rel', 'align', 'valign', 'color', 'size', 'face', 'open',
+    'colspan', 'rowspan', 'width', 'height', 'start', 'reversed', 'loading',
+    'referrerpolicy', 'data-line-start', 'data-line-end', 'aria-label', 'role'
+  ],
+  FORBID_TAGS: [
+    'script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet',
+    'form', 'button', 'select', 'textarea', 'option', 'style', 'link', 'meta', 'base'
+  ],
+  ALLOW_DATA_ATTR: false
+};
+
+let purifyHooksInstalled = false;
+let currentAllowExternalImages = false;
+
+function ensurePurifyHooks() {
+  if (purifyHooksInstalled || !DOMPurify?.isSupported) return;
+  purifyHooksInstalled = true;
+
+  DOMPurify.addHook('uponSanitizeElement', (node, data) => {
+    if (data.tagName === 'input') {
+      // 用户原始 HTML 中的 <input> 仅允许 disabled checkbox（防止伪造密码框钓鱼）
+      const type = (node.getAttribute?.('type') || '').toLowerCase();
+      if (type !== 'checkbox') {
+        node.remove?.();
+      } else {
+        node.setAttribute('disabled', '');
+      }
+    }
+  });
+
+  DOMPurify.addHook('afterSanitizeAttributes', node => {
+    if (!node.getAttribute) return;
+    if (node.hasAttribute('style')) {
+      const cleanStyle = sanitizeInlineStyle(node.getAttribute('style'));
+      if (cleanStyle) node.setAttribute('style', cleanStyle);
+      else node.removeAttribute('style');
+    }
+    if (node.tagName === 'A' && node.hasAttribute('href')) {
+      const check = sanitizeUrl(node.getAttribute('href'), false);
+      if (!check.ok) {
+        node.removeAttribute('href');
+        node.classList?.add('md-blocked-link');
+      } else if (check.external) {
+        node.setAttribute('target', '_blank');
+        node.setAttribute('rel', 'noopener noreferrer');
+      }
+    }
+    if (node.tagName === 'IMG') {
+      const src = node.getAttribute('src') || '';
+      const alt = node.getAttribute('alt') || '';
+      const check = sanitizeUrl(src, true);
+      if (!check.ok) {
+        const span = node.ownerDocument.createElement('span');
+        span.className = 'md-blocked-img';
+        span.textContent = '[已拦截不安全图片：' + (alt || '图片') + ']';
+        node.replaceWith(span);
+      } else if (check.external && !currentAllowExternalImages) {
+        const holder = node.ownerDocument.createElement('span');
+        holder.className = 'md-ext-img';
+        const label = node.ownerDocument.createElement('span');
+        label.className = 'md-ext-img-label';
+        label.textContent = '图片：' + (alt || '外链图片');
+        const link = node.ownerDocument.createElement('a');
+        link.href = check.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = '查看原图 ↗';
+        holder.append(label, link);
+        node.replaceWith(holder);
+      } else {
+        node.setAttribute('loading', 'lazy');
+        if (check.external) node.setAttribute('referrerpolicy', 'no-referrer');
+      }
+    }
+  });
+}
+
+/**
+ * Node.js 无 DOM 环境（单元测试）下的确定性 HTML 清洗回退，与浏览器 DOMPurify 策略保持一致。
+ */
+function sanitizeHtmlFallback(html, allowExternalImages) {
+  let out = html
+    // 移除危险块标签及其内容
+    .replace(/<(script|style|iframe|object|embed|applet|form)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(script|style|iframe|object|embed|applet|form|link|meta|base|button|textarea|select)\b[^>]*\/?>/gi, '')
+    // 移除所有 on* 事件属性
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+
+  // 处理 <a> 链接安全属性
+  out = out.replace(/<a\b([^>]*)>/gi, (full, attrs) => {
+    const hrefMatch = attrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    if (!hrefMatch) return full;
+    const rawHref = hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] ?? '';
+    const check = sanitizeUrl(rawHref, false);
+    if (!check.ok) {
+      const stripped = attrs.replace(/\bhref\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+      return '<a class="md-blocked-link"' + stripped + '>';
+    }
+    if (check.external && !/\brel\s*=/i.test(attrs)) {
+      return '<a' + attrs + ' target="_blank" rel="noopener noreferrer">';
+    }
+    return full;
+  });
+
+  // 处理 <img> 安全与外链隐私模式
+  out = out.replace(/<img\b([^>]*?)\/?>/gi, (full, attrs) => {
+    const srcMatch = attrs.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const altMatch = attrs.match(/\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    const rawSrc = srcMatch ? (srcMatch[1] ?? srcMatch[2] ?? srcMatch[3] ?? '') : '';
+    const alt = altMatch ? (altMatch[1] ?? altMatch[2] ?? '') : '';
+    const check = sanitizeUrl(rawSrc, true);
+    if (!check.ok) {
+      return '<span class="md-blocked-img">[已拦截不安全图片：' + escapeHtml(alt || '图片') + ']</span>';
+    }
+    if (check.external && !allowExternalImages) {
+      return buildExternalImageCardHtml(alt, check.url);
+    }
+    return '<img' + attrs + ' loading="lazy">';
+  });
+
   return out;
 }
 
-function splitTableRow(line) {
-  let s = line.trim();
-  if (s.startsWith('|')) s = s.slice(1);
-  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
-  const cells = [];
-  let cur = '';
-  let inCode = 0;
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (ch === '\\' && i + 1 < s.length && s[i + 1] === '|' && !inCode) {
-      cur += '|';
-      i++;
-      continue;
-    }
-    if (ch === '`') {
-      let ticks = 1;
-      while (s[i + ticks] === '`') ticks++;
-      if (!inCode) inCode = ticks;
-      else if (inCode === ticks) inCode = 0;
-      cur += s.slice(i, i + ticks);
-      i += ticks - 1;
-      continue;
-    }
-    if (ch === '|' && !inCode) {
-      cells.push(cur.trim());
-      cur = '';
-      continue;
-    }
-    cur += ch;
+function sanitizeUserHtml(html, allowExternalImages) {
+  if (DOMPurify?.isSupported) {
+    ensurePurifyHooks();
+    currentAllowExternalImages = Boolean(allowExternalImages);
+    return DOMPurify.sanitize(html, PURIFY_CONFIG);
   }
-  cells.push(cur.trim());
-  return cells;
+  return sanitizeHtmlFallback(html, allowExternalImages);
 }
 
-function parseTableDelimiter(line) {
-  if (!line || !line.includes('|') && !/^\s*:?-{3,}:?\s*$/.test(line)) return null;
-  const cells = splitTableRow(line);
-  if (!cells.length) return null;
-  const aligns = [];
-  for (const cell of cells) {
-    if (!/^:?-{1,}:?$/.test(cell)) return null;
-    const left = cell.startsWith(':');
-    const right = cell.endsWith(':');
-    aligns.push(left && right ? 'center' : right ? 'right' : left ? 'left' : '');
+function extractPlainHeadingText(inlineToken) {
+  if (!inlineToken?.children) return (inlineToken?.content || '').trim();
+  let text = '';
+  for (const child of inlineToken.children) {
+    if (child.type === 'text' || child.type === 'code_inline' || child.type === 'math_inline') {
+      text += child.content;
+    } else if (child.type === 'html_inline') {
+      text += '';
+    }
   }
-  return aligns;
+  return text.trim() || inlineToken.content.replace(/<[^>]+>/g, '').trim();
 }
 
-function isHorizontalRule(line) {
-  return /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line);
-}
-
-function parseFenceOpen(line) {
-  const m = line.match(/^ {0,3}(`{3,}|~{3,})([^\n]*)$/);
-  if (!m) return null;
-  const fence = m[1];
-  const info = m[2].trim();
-  if (fence[0] === '`' && info.includes('`')) return null;
-  return { char: fence[0], len: fence.length, lang: info.split(/\s+/)[0] || '' };
-}
-
-function isListStart(line) {
-  return /^( {0,12})([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/.exec(line);
-}
-
-function parseBlockSlice(lines, baseLine, refs, footnotes, headings, usedSlugs) {
-  const blocks = [];
+/**
+ * 将顶层 token 序列切分为独立的顶层语义块（供大文档分批渲染、行号定位与单元测试使用）。
+ */
+function groupTopLevelTokens(tokens, lineOffset) {
+  const groups = [];
   let i = 0;
-  const n = lines.length;
-
-  while (i < n) {
-    const line = lines[i];
-
-    // 空行
-    if (/^\s*$/.test(line)) {
-      i++;
-      continue;
-    }
-
-    // 围栏代码块
-    const fence = parseFenceOpen(line);
-    if (fence) {
-      const startLine = baseLine + i;
-      i++;
-      const body = [];
-      const closeRe = new RegExp('^ {0,3}' + fence.char + '{' + fence.len + ',}\\s*$');
-      while (i < n && !closeRe.test(lines[i])) {
-        body.push(lines[i]);
-        i++;
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    if (tok.nesting === 1) {
+      let depth = 1;
+      let j = i + 1;
+      while (j < tokens.length && depth > 0) {
+        depth += tokens[j].nesting;
+        j++;
       }
-      if (i < n) i++;
-      blocks.push({
-        type: 'code',
-        lang: fence.lang,
-        code: body.join('\n'),
-        lineStart: startLine,
-        lineEnd: baseLine + i - 1
+      const slice = tokens.slice(i, j);
+      const lineStart = tok.map ? tok.map[0] + 1 + lineOffset : 0;
+      const lineEnd = tok.map ? Math.max(lineStart, tok.map[1] + lineOffset) : lineStart;
+      groups.push({
+        type: tok.type.replace(/_open$/, ''),
+        tokens: slice,
+        lineStart,
+        lineEnd
       });
-      continue;
-    }
-
-    // ATX 标题
-    const atx = line.match(/^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/);
-    if (atx) {
-      const level = atx[1].length;
-      const text = (atx[2] || '').trim();
-      const id = slugify(text, usedSlugs);
-      const lineNum = baseLine + i;
-      headings.push({ level, text, id, line: lineNum });
-      blocks.push({ type: 'heading', level, text, id, lineStart: lineNum, lineEnd: lineNum });
-      i++;
-      continue;
-    }
-
-    // 分隔线
-    if (isHorizontalRule(line)) {
-      const lineNum = baseLine + i;
-      blocks.push({ type: 'hr', lineStart: lineNum, lineEnd: lineNum });
-      i++;
-      continue;
-    }
-
-    // 引用块（含 GitHub Alerts）
-    if (/^ {0,3}>/.test(line)) {
-      const startLine = baseLine + i;
-      const inner = [];
-      while (i < n && (/^ {0,3}>/.test(lines[i]) || (inner.length && lines[i].trim() !== '' && !parseFenceOpen(lines[i]) && !isHorizontalRule(lines[i])))) {
-        inner.push(lines[i].replace(/^ {0,3}> ?/, ''));
-        i++;
-      }
-      const endLine = baseLine + i - 1;
-      let alert = null;
-      if (inner.length) {
-        const alertMatch = inner[0].match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i);
-        if (alertMatch) {
-          alert = alertMatch[1].toLowerCase();
-          inner.shift();
-        }
-      }
-      const children = parseBlockSlice(inner, startLine + (alert ? 1 : 0), refs, footnotes, headings, usedSlugs);
-      blocks.push({ type: 'blockquote', alert, children, lineStart: startLine, lineEnd: endLine });
-      continue;
-    }
-
-    // GFM 表格
-    if (i + 1 < n && line.includes('|')) {
-      const aligns = parseTableDelimiter(lines[i + 1]);
-      const headers = aligns ? splitTableRow(line) : null;
-      if (aligns && headers && headers.length === aligns.length) {
-        const startLine = baseLine + i;
-        i += 2;
-        const rows = [];
-        while (i < n && lines[i].trim() !== '' && lines[i].includes('|') && !parseFenceOpen(lines[i])) {
-          const row = splitTableRow(lines[i]);
-          while (row.length < aligns.length) row.push('');
-          rows.push(row.slice(0, aligns.length));
-          i++;
-        }
-        blocks.push({
-          type: 'table',
-          aligns,
-          headers,
-          rows,
-          lineStart: startLine,
-          lineEnd: baseLine + i - 1
-        });
-        continue;
-      }
-    }
-
-    // 列表（支持嵌套与任务列表）
-    const listMatch = isListStart(line);
-    if (listMatch) {
-      const startIdx = i;
-      const startLine = baseLine + i;
-      const { list, nextIndex } = parseList(lines, startIdx, baseLine, refs, footnotes, headings, usedSlugs);
-      i = nextIndex;
-      list.lineStart = startLine;
-      list.lineEnd = baseLine + i - 1;
-      blocks.push(list);
-      continue;
-    }
-
-    // 缩进代码块（4 空格或 Tab）
-    if (/^(?: {4}|\t)/.test(line)) {
-      const startLine = baseLine + i;
-      const codeLines = [];
-      while (i < n && (/^(?: {4}|\t)/.test(lines[i]) || /^\s*$/.test(lines[i]))) {
-        codeLines.push(lines[i].replace(/^(?: {4}|\t)/, ''));
-        i++;
-      }
-      while (codeLines.length && codeLines[codeLines.length - 1] === '') codeLines.pop();
-      blocks.push({
-        type: 'code',
-        lang: '',
-        code: codeLines.join('\n'),
-        lineStart: startLine,
-        lineEnd: baseLine + i - 1
-      });
-      continue;
-    }
-
-    // 段落 / Setext 标题
-    const startLine = baseLine + i;
-    const paraLines = [line];
-    i++;
-    let setextLevel = 0;
-    while (i < n) {
-      const next = lines[i];
-      if (/^\s*$/.test(next)) break;
-      // Setext 标题下划线
-      if (/^ {0,3}(=+|-+)\s*$/.test(next) && paraLines.length === 1) {
-        setextLevel = next.trim()[0] === '=' ? 1 : 2;
-        i++;
-        break;
-      }
-      if (
-        parseFenceOpen(next) ||
-        /^ {0,3}#{1,6}(?:[ \t]|$)/.test(next) ||
-        /^ {0,3}>/.test(next) ||
-        isHorizontalRule(next) ||
-        isListStart(next)
-      ) break;
-      // 若下一行是表格分隔行，则当前最后一行留给表格
-      if (i + 1 < n && next.includes('|') && parseTableDelimiter(lines[i + 1])) break;
-      paraLines.push(next);
-      i++;
-    }
-
-    if (setextLevel) {
-      const text = paraLines[0].trim();
-      const id = slugify(text, usedSlugs);
-      headings.push({ level: setextLevel, text, id, line: startLine });
-      blocks.push({ type: 'heading', level: setextLevel, text, id, lineStart: startLine, lineEnd: baseLine + i - 1 });
+      i = j;
     } else {
-      blocks.push({
-        type: 'paragraph',
-        text: paraLines.join('\n').trim(),
-        lineStart: startLine,
-        lineEnd: baseLine + i - 1
+      const lineStart = tok.map ? tok.map[0] + 1 + lineOffset : 0;
+      const lineEnd = tok.map ? Math.max(lineStart, tok.map[1] + lineOffset) : lineStart;
+      groups.push({
+        type: tok.type,
+        tokens: [tok],
+        lineStart,
+        lineEnd
       });
+      i++;
+    }
+  }
+  return groups;
+}
+
+/**
+ * 解析 Markdown 文档，返回分块渲染列表、标题大纲及统计信息。
+ */
+export function parseMarkdown(source, options = {}) {
+  const { allowExternalImages = false, lineDiffMap = null } = options;
+  const normalized = String(source ?? '').replace(/\r\n?/g, '\n');
+  if (!normalized.trim()) {
+    return { blocks: [], headings: [], lineCount: normalized ? normalized.split('\n').length : 0, hasMermaid: false };
+  }
+
+  const rawLines = normalized.split('\n');
+  const fm = extractFrontmatter(rawLines);
+  const bodyLines = fm ? rawLines.slice(fm.endLineIndex + 1) : rawLines;
+  const lineOffset = fm ? fm.endLineIndex + 1 : 0;
+  const preparedBody = protectPipesInTableMath(bodyLines).join('\n');
+
+  const env = {
+    nonce: createNonce(),
+    slots: [],
+    lineOffset,
+    lineDiffMap,
+    hasMermaid: false,
+    docId: 'md'
+  };
+
+  const tokens = mdEngine.parse(preparedBody, env);
+  const headings = [];
+  const usedSlugs = new Set();
+
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type === 'heading_open') {
+      const level = Number(tokens[i].tag.slice(1)) || 1;
+      const inlineTok = tokens[i + 1];
+      const text = extractPlainHeadingText(inlineTok);
+      const id = slugify(text, usedSlugs);
+      const line = tokens[i].map ? tokens[i].map[0] + 1 + lineOffset : 1;
+      tokens[i].attrSet('id', id);
+      headings.push({ level, text, id, line });
     }
   }
 
-  return blocks;
-}
+  const tocMarker = 'MDTOC_' + env.nonce + '_END';
+  const tocHtml = buildInlineTocHtml(headings);
+  const groups = groupTopLevelTokens(tokens, lineOffset);
+  const blocks = [];
 
-function parseList(lines, startIdx, baseLine, refs, footnotes, headings, usedSlugs) {
-  const firstMatch = isListStart(lines[startIdx]);
-  const baseIndent = firstMatch[1].length;
-  const ordered = /\d/.test(firstMatch[2]);
-  const startNum = ordered ? parseInt(firstMatch[2], 10) : 1;
-  const items = [];
-  let i = startIdx;
-  const n = lines.length;
+  if (fm) {
+    const fmDiff = computeDiffClass(fm.lineStart, fm.lineEnd, lineDiffMap);
+    blocks.push({
+      type: 'frontmatter',
+      lineStart: fm.lineStart,
+      lineEnd: fm.lineEnd,
+      html: buildFrontmatterHtml(fm, fmDiff)
+    });
+  }
 
-  while (i < n) {
-    const m = isListStart(lines[i]);
-    if (!m) break;
-    const indent = m[1].length;
-    const itemOrdered = /\d/.test(m[2]);
-    if (indent < baseIndent) break;
-    if (indent === baseIndent && itemOrdered !== ordered) break;
-
-    if (indent > baseIndent) {
-      // 嵌套到上一项的子列表
-      if (items.length) {
-        const sub = parseList(lines, i, baseLine, refs, footnotes, headings, usedSlugs);
-        items[items.length - 1].sublists.push(sub.list);
-        i = sub.nextIndex;
-        continue;
-      }
-      break;
+  for (const g of groups) {
+    const rawGroupHtml = mdEngine.renderer.render(g.tokens, mdEngine.options, env);
+    let clean = sanitizeUserHtml(rawGroupHtml, allowExternalImages);
+    if (clean.includes(tocMarker)) {
+      clean = clean.split(tocMarker).join(tocHtml);
     }
-
-    const itemLine = baseLine + i;
-    let firstText = lines[i].slice(m[0].length);
-    let task = null;
-    const taskMatch = firstText.match(/^\[([ xX])\](?:\s+|$)/);
-    if (taskMatch) {
-      task = taskMatch[1].toLowerCase() === 'x';
-      firstText = firstText.slice(taskMatch[0].length);
-    }
-
-    const textLines = [firstText];
-    const sublists = [];
-    i++;
-
-    while (i < n) {
-      if (/^\s*$/.test(lines[i])) {
-        // 仅当空行后继续属于本列表时才跳过
-        let look = i + 1;
-        while (look < n && /^\s*$/.test(lines[look])) look++;
-        if (look >= n) break;
-        const nextM = isListStart(lines[look]);
-        const nextIndent = (lines[look].match(/^ */) || [''])[0].length;
-        if (nextM && nextM[1].length === baseIndent && /\d/.test(nextM[2]) === ordered) {
-          i = look;
-          break;
-        }
-        if (nextIndent > baseIndent) {
-          i = look;
-          continue;
-        }
-        break;
-      }
-
-      const nextM = isListStart(lines[i]);
-      if (nextM) {
-        if (nextM[1].length > baseIndent) {
-          const sub = parseList(lines, i, baseLine, refs, footnotes, headings, usedSlugs);
-          sublists.push(sub.list);
-          i = sub.nextIndex;
-          continue;
-        }
-        break;
-      }
-
-      if (parseFenceOpen(lines[i]) || /^ {0,3}#{1,6}(?:[ \t]|$)/.test(lines[i]) || isHorizontalRule(lines[i])) {
-        break;
-      }
-
-      const contIndent = (lines[i].match(/^ */) || [''])[0].length;
-      if (contIndent >= baseIndent + 2 || contIndent > baseIndent) {
-        textLines.push(lines[i].slice(Math.min(contIndent, baseIndent + 2)));
-        i++;
-      } else {
-        // 惰性续行
-        textLines.push(lines[i].trim());
-        i++;
-      }
-    }
-
-    items.push({
-      text: textLines.join('\n').trim(),
-      task,
-      sublists,
-      lineStart: itemLine,
-      lineEnd: baseLine + i - 1
+    clean = restoreSlots(clean, env);
+    blocks.push({
+      type: g.type,
+      lineStart: g.lineStart,
+      lineEnd: g.lineEnd,
+      html: clean
     });
   }
 
   return {
-    list: { type: 'list', ordered, start: startNum, items },
-    nextIndex: i
-  };
-}
-
-/**
- * 预处理引用链接定义与脚注定义（忽略围栏代码块内部）。
- */
-function extractDefinitions(rawLines) {
-  const refs = new Map();
-  const footnotes = new Map();
-  const cleaned = [];
-  let inFence = null;
-
-  for (let i = 0; i < rawLines.length; i++) {
-    const line = rawLines[i];
-    if (inFence) {
-      cleaned.push(line);
-      const closeRe = new RegExp('^ {0,3}' + inFence.char + '{' + inFence.len + ',}\\s*$');
-      if (closeRe.test(line)) inFence = null;
-      continue;
-    }
-    const fence = parseFenceOpen(line);
-    if (fence) {
-      inFence = fence;
-      cleaned.push(line);
-      continue;
-    }
-    // 脚注定义 [^id]: text
-    const fnMatch = line.match(/^ {0,3}\[\^([^\]]+)\]:[ \t]+(.*)$/);
-    if (fnMatch) {
-      const id = fnMatch[1].trim();
-      const body = [fnMatch[2]];
-      cleaned.push('');
-      while (i + 1 < rawLines.length && /^(?: {2,}|\t)\S/.test(rawLines[i + 1])) {
-        i++;
-        body.push(rawLines[i].trim());
-        cleaned.push('');
-      }
-      footnotes.set(id, body.join(' '));
-      continue;
-    }
-    // 引用链接定义 [label]: url "title"
-    const refMatch = line.match(/^ {0,3}\[([^\]]+)\]:[ \t]+<?([^>\s]+)>?(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?\s*$/);
-    if (refMatch && !refMatch[1].startsWith('^')) {
-      const key = refMatch[1].trim().toLowerCase().replace(/\s+/g, ' ');
-      if (!refs.has(key)) {
-        refs.set(key, {
-          url: refMatch[2],
-          title: refMatch[3] || refMatch[4] || refMatch[5] || ''
-        });
-      }
-      cleaned.push('');
-      continue;
-    }
-    cleaned.push(line);
-  }
-  return { cleaned, refs, footnotes };
-}
-
-/**
- * 解析整篇 Markdown 为块级 AST、标题目录和引用表。
- */
-export function parseMarkdown(source) {
-  const normalized = String(source || '').replace(/\r\n?/g, '\n');
-  const rawLines = normalized.split('\n');
-  const { cleaned, refs, footnotes } = extractDefinitions(rawLines);
-  const headings = [];
-  const usedSlugs = new Set();
-  const blocks = parseBlockSlice(cleaned, 1, refs, footnotes, headings, usedSlugs);
-  const usedFootnotes = [];
-  return {
     blocks,
     headings,
-    refs,
-    footnotes,
-    usedFootnotes,
-    lineCount: rawLines.length
+    lineCount: rawLines.length,
+    hasMermaid: env.hasMermaid
   };
 }
 
-function findMatchingBracket(str, start) {
-  let depth = 0;
-  for (let i = start; i < str.length; i++) {
-    const ch = str[i];
-    if (ch === '\\') { i++; continue; }
-    if (ch === '`') {
-      let ticks = 1;
-      while (str[i + ticks] === '`') ticks++;
-      const close = str.indexOf('`'.repeat(ticks), i + ticks);
-      if (close !== -1) { i = close + ticks - 1; continue; }
-    }
-    if (ch === '[') depth++;
-    else if (ch === ']') {
-      depth--;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
-}
-
-function parseLinkDest(str, openParen) {
-  let i = openParen + 1;
-  while (i < str.length && (str[i] === ' ' || str[i] === '\t')) i++;
-  let url = '';
-  if (str[i] === '<') {
-    const end = str.indexOf('>', i + 1);
-    if (end === -1) return null;
-    url = str.slice(i + 1, end);
-    i = end + 1;
-  } else {
-    let depth = 0;
-    const start = i;
-    while (i < str.length) {
-      const ch = str[i];
-      if (ch === '\\' && i + 1 < str.length) { i += 2; continue; }
-      if (ch === '(') depth++;
-      else if (ch === ')') {
-        if (depth === 0) break;
-        depth--;
-      } else if (ch === ' ' || ch === '\t' || ch === '\n') break;
-      i++;
-    }
-    url = str.slice(start, i);
-  }
-  while (i < str.length && (str[i] === ' ' || str[i] === '\t')) i++;
-  let title = '';
-  if (str[i] === '"' || str[i] === "'") {
-    const quote = str[i++];
-    const start = i;
-    while (i < str.length && str[i] !== quote) {
-      if (str[i] === '\\') i++;
-      i++;
-    }
-    if (i >= str.length) return null;
-    title = str.slice(start, i);
-    i++;
-    while (i < str.length && (str[i] === ' ' || str[i] === '\t')) i++;
-  }
-  if (str[i] !== ')') return null;
-  return { url: url.replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g, '$1'), title, end: i };
-}
-
-function renderImageHtml(alt, rawUrl, title) {
-  const safe = sanitizeUrl(rawUrl, true);
-  const altEsc = escapeHtml(alt || '图片');
-  const titleAttr = title ? ' title="' + escapeHtml(title) + '"' : '';
-  if (!safe.ok) {
-    return '<span class="md-blocked-img">[已拦截不安全图片：' + altEsc + ']</span>';
-  }
-  if (safe.external) {
-    return '<span class="md-ext-img">' +
-      '<span class="md-ext-img-label">图片：' + altEsc + '</span>' +
-      '<a href="' + escapeHtml(safe.url) + '" target="_blank" rel="noopener noreferrer">查看外部原图 ↗</a>' +
-      '</span>';
-  }
-  return '<img src="' + escapeHtml(safe.url) + '" alt="' + altEsc + '"' + titleAttr + ' loading="lazy">';
-}
-
-function renderLinkHtml(labelHtml, rawUrl, title) {
-  const safe = sanitizeUrl(rawUrl, false);
-  if (!safe.ok) return '<span class="md-blocked-link">' + labelHtml + '</span>';
-  const titleAttr = title ? ' title="' + escapeHtml(title) + '"' : '';
-  const externalAttrs = safe.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-  return '<a href="' + escapeHtml(safe.url) + '"' + titleAttr + externalAttrs + '>' + labelHtml + '</a>';
-}
-
 /**
- * 线性扫描内联 Markdown 语法，避免灾难性正则回溯，并严格拦截原始 HTML / XSS。
+ * 一次性高效渲染整篇 Markdown 为安全 HTML。
  */
-export function renderInline(text, ctx, depth = 0) {
-  if (!text) return '';
-  if (depth > 8) return escapeHtml(text);
-  let out = '';
-  let i = 0;
-  const n = text.length;
-
-  while (i < n) {
-    const ch = text[i];
-
-    // 反斜杠转义与硬换行
-    if (ch === '\\' && i + 1 < n) {
-      const next = text[i + 1];
-      if (next === '\n') {
-        out += '<br>';
-        i += 2;
-        continue;
-      }
-      if (/[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.test(next)) {
-        out += escapeHtml(next);
-        i += 2;
-        continue;
-      }
-    }
-
-    // 换行（行尾两个以上空格生成硬换行）
-    if (ch === '\n') {
-      out += '<br>';
-      i++;
-      continue;
-    }
-
-    // 行内代码（支持多反引号）
-    if (ch === '`') {
-      let ticks = 1;
-      while (text[i + ticks] === '`') ticks++;
-      const delim = '`'.repeat(ticks);
-      let close = text.indexOf(delim, i + ticks);
-      while (close !== -1 && (text[close - 1] === '`' || text[close + ticks] === '`')) {
-        close = text.indexOf(delim, close + 1);
-      }
-      if (close !== -1) {
-        let content = text.slice(i + ticks, close).replace(/\n/g, ' ');
-        if (content.length >= 2 && content.startsWith(' ') && content.endsWith(' ') && content.trim() !== '') {
-          content = content.slice(1, -1);
-        }
-        out += '<code>' + escapeHtml(content) + '</code>';
-        i = close + ticks;
-        continue;
-      }
-      out += delim;
-      i += ticks;
-      continue;
-    }
-
-    // 图片 ![alt](url) 或 ![alt][ref]
-    if (ch === '!' && text[i + 1] === '[') {
-      const closeBracket = findMatchingBracket(text, i + 1);
-      if (closeBracket !== -1) {
-        const alt = text.slice(i + 2, closeBracket);
-        if (text[closeBracket + 1] === '(') {
-          const dest = parseLinkDest(text, closeBracket + 1);
-          if (dest) {
-            out += renderImageHtml(alt, dest.url, dest.title);
-            i = dest.end + 1;
-            continue;
-          }
-        } else if (text[closeBracket + 1] === '[') {
-          const refClose = text.indexOf(']', closeBracket + 2);
-          if (refClose !== -1) {
-            const refKey = (text.slice(closeBracket + 2, refClose) || alt).trim().toLowerCase().replace(/\s+/g, ' ');
-            const ref = ctx?.refs?.get(refKey);
-            if (ref) {
-              out += renderImageHtml(alt, ref.url, ref.title);
-              i = refClose + 1;
-              continue;
-            }
-          }
-        }
-      }
-    }
-
-    // 脚注引用 [^id] 与链接 [text](url) / [text][ref]
-    if (ch === '[') {
-      if (text[i + 1] === '^') {
-        const close = text.indexOf(']', i + 2);
-        if (close !== -1) {
-          const id = text.slice(i + 2, close).trim();
-          if (ctx?.footnotes?.has(id)) {
-            let fnNum = ctx.usedFootnotes.indexOf(id) + 1;
-            if (!fnNum) {
-              ctx.usedFootnotes.push(id);
-              fnNum = ctx.usedFootnotes.length;
-            }
-            out += '<sup class="md-fn-ref"><a href="#md-fn-' + fnNum + '">[' + fnNum + ']</a></sup>';
-            i = close + 1;
-            continue;
-          }
-        }
-      }
-      const closeBracket = findMatchingBracket(text, i);
-      if (closeBracket !== -1) {
-        const label = text.slice(i + 1, closeBracket);
-        if (text[closeBracket + 1] === '(') {
-          const dest = parseLinkDest(text, closeBracket + 1);
-          if (dest) {
-            out += renderLinkHtml(renderInline(label, ctx, depth + 1), dest.url, dest.title);
-            i = dest.end + 1;
-            continue;
-          }
-        } else if (text[closeBracket + 1] === '[') {
-          const refClose = text.indexOf(']', closeBracket + 2);
-          if (refClose !== -1) {
-            const refKey = (text.slice(closeBracket + 2, refClose) || label).trim().toLowerCase().replace(/\s+/g, ' ');
-            const ref = ctx?.refs?.get(refKey);
-            if (ref) {
-              out += renderLinkHtml(renderInline(label, ctx, depth + 1), ref.url, ref.title);
-              i = refClose + 1;
-              continue;
-            }
-          }
-        } else {
-          const refKey = label.trim().toLowerCase().replace(/\s+/g, ' ');
-          const ref = ctx?.refs?.get(refKey);
-          if (ref) {
-            out += renderLinkHtml(renderInline(label, ctx, depth + 1), ref.url, ref.title);
-            i = closeBracket + 1;
-            continue;
-          }
-        }
-      }
-    }
-
-    // 尖括号自动链接与少量安全内联标签（其余 HTML 一律转义防 XSS）
-    if (ch === '<') {
-      const rest = text.slice(i);
-      const autoUrl = rest.match(/^<(https?:\/\/[^\s<>]+)>/i);
-      if (autoUrl) {
-        out += renderLinkHtml(escapeHtml(autoUrl[1]), autoUrl[1], '');
-        i += autoUrl[0].length;
-        continue;
-      }
-      const autoMail = rest.match(/^<([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})>/);
-      if (autoMail) {
-        out += renderLinkHtml(escapeHtml(autoMail[1]), 'mailto:' + autoMail[1], '');
-        i += autoMail[0].length;
-        continue;
-      }
-      const brTag = rest.match(/^<br\s*\/?>/i);
-      if (brTag) {
-        out += '<br>';
-        i += brTag[0].length;
-        continue;
-      }
-      const safeInlineTag = rest.match(/^<(kbd|sub|sup)>([^<>]{1,120})<\/\1>/i);
-      if (safeInlineTag) {
-        const tag = safeInlineTag[1].toLowerCase();
-        out += '<' + tag + '>' + escapeHtml(safeInlineTag[2]) + '</' + tag + '>';
-        i += safeInlineTag[0].length;
-        continue;
-      }
-      out += '&lt;';
-      i++;
-      continue;
-    }
-
-    // GFM 裸网址自动链接
-    if ((ch === 'h' || ch === 'H') && (i === 0 || /[\s(（[【]/.test(text[i - 1]))) {
-      const bare = text.slice(i).match(/^https?:\/\/[^\s<>"'`）)】]+/i);
-      if (bare) {
-        let url = bare[0];
-        while (/[.,;:!?]$/.test(url)) url = url.slice(0, -1);
-        out += renderLinkHtml(escapeHtml(url), url, '');
-        i += url.length;
-        continue;
-      }
-    }
-
-    // 删除线 ~~...~~
-    if (ch === '~' && text[i + 1] === '~') {
-      const close = text.indexOf('~~', i + 2);
-      if (close !== -1 && close > i + 2) {
-        out += '<del>' + renderInline(text.slice(i + 2, close), ctx, depth + 1) + '</del>';
-        i = close + 2;
-        continue;
-      }
-    }
-
-    // 粗斜体 *** / ___、粗体 ** / __、斜体 * / _
-    if (ch === '*' || ch === '_') {
-      // 单词内部的下划线不作为斜体（如 foo_bar_baz）
-      const prevIsWord = i > 0 && /[\p{L}\p{N}]/u.test(text[i - 1]);
-      if (ch === '_' && prevIsWord) {
-        out += '_';
-        i++;
-        continue;
-      }
-      let run = 1;
-      while (text[i + run] === ch && run < 3) run++;
-      if (run === 3) {
-        const close = findClosingEmphasis(text, i + 3, ch, 3);
-        if (close !== -1) {
-          out += '<strong><em>' + renderInline(text.slice(i + 3, close), ctx, depth + 1) + '</em></strong>';
-          i = close + 3;
-          continue;
-        }
-      }
-      if (run >= 2) {
-        const close = findClosingEmphasis(text, i + 2, ch, 2);
-        if (close !== -1) {
-          out += '<strong>' + renderInline(text.slice(i + 2, close), ctx, depth + 1) + '</strong>';
-          i = close + 2;
-          continue;
-        }
-      }
-      const close = findClosingEmphasis(text, i + 1, ch, 1);
-      if (close !== -1) {
-        out += '<em>' + renderInline(text.slice(i + 1, close), ctx, depth + 1) + '</em>';
-        i = close + 1;
-        continue;
-      }
-      out += ch;
-      i++;
-      continue;
-    }
-
-    if (ch === '&') {
-      const ent = text.slice(i).match(/^&(#x[0-9a-f]+|#\d+|[a-z]+);/i);
-      if (ent) {
-        out += escapeHtml(decodeHtmlEntities(ent[0]));
-        i += ent[0].length;
-        continue;
-      }
-      out += '&amp;';
-      i++;
-      continue;
-    }
-
-    if (ch === '>') { out += '&gt;'; i++; continue; }
-    if (ch === '"') { out += '&quot;'; i++; continue; }
-
-    out += ch;
-    i++;
+export function renderMarkdown(source, options = {}) {
+  const { allowExternalImages = false, lineDiffMap = null, maxBlocks = Infinity } = options;
+  const normalized = String(source ?? '').replace(/\r\n?/g, '\n');
+  if (!normalized.trim()) {
+    return { html: '', headings: [], blockCount: 0, hasMermaid: false };
   }
 
-  return out;
-}
-
-function findClosingEmphasis(text, from, ch, count) {
-  if (text[from] === ' ' || text[from] === '\t' || text[from] === '\n') return -1;
-  const delim = ch.repeat(count);
-  let pos = from;
-  while (pos < text.length) {
-    const idx = text.indexOf(delim, pos);
-    if (idx === -1) return -1;
-    if (idx === from) { pos = idx + 1; continue; }
-    if (text[idx - 1] === '\\' || text[idx - 1] === ' ' || text[idx - 1] === '\t' || text[idx - 1] === '\n') {
-      pos = idx + 1;
-      continue;
-    }
-    if (ch === '_' && idx + count < text.length && /[\p{L}\p{N}]/u.test(text[idx + count])) {
-      pos = idx + 1;
-      continue;
-    }
-    return idx;
+  // 若需要按块截断（如超大文档的对比预览），走分块拼接
+  if (Number.isFinite(maxBlocks)) {
+    const doc = parseMarkdown(normalized, { allowExternalImages, lineDiffMap });
+    const limit = Math.min(doc.blocks.length, maxBlocks);
+    const parts = [];
+    for (let i = 0; i < limit; i++) parts.push(doc.blocks[i].html);
+    return {
+      html: parts.join('\n'),
+      headings: doc.headings,
+      blockCount: doc.blocks.length,
+      truncatedBlocks: doc.blocks.length > limit,
+      hasMermaid: doc.hasMermaid
+    };
   }
-  return -1;
-}
 
-const ALERT_TITLES = {
-  note: '说明',
-  tip: '提示',
-  important: '重要',
-  warning: '注意',
-  caution: '警告'
-};
+  const rawLines = normalized.split('\n');
+  const fm = extractFrontmatter(rawLines);
+  const bodyLines = fm ? rawLines.slice(fm.endLineIndex + 1) : rawLines;
+  const lineOffset = fm ? fm.endLineIndex + 1 : 0;
+  const preparedBody = protectPipesInTableMath(bodyLines).join('\n');
 
-function lineAttrs(block, extraClass = '') {
-  const cls = extraClass ? ' class="' + extraClass + '"' : '';
-  const data = block.lineStart
-    ? ' data-line-start="' + block.lineStart + '" data-line-end="' + (block.lineEnd || block.lineStart) + '"'
-    : '';
-  return cls + data;
-}
+  const env = {
+    nonce: createNonce(),
+    slots: [],
+    lineOffset,
+    lineDiffMap,
+    hasMermaid: false,
+    docId: 'md'
+  };
 
-/**
- * 渲染单个块节点。diffClass 可选，用于渲染态对比高亮。
- */
-export function renderBlock(block, ctx, diffClass = '') {
-  switch (block.type) {
-    case 'heading': {
-      const tag = 'h' + block.level;
-      return '<' + tag + ' id="' + escapeHtml(block.id) + '"' + lineAttrs(block, diffClass) + '>' +
-        renderInline(block.text, ctx) + '</' + tag + '>';
+  const tokens = mdEngine.parse(preparedBody, env);
+  const headings = [];
+  const usedSlugs = new Set();
+  let blockCount = fm ? 1 : 0;
+
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].level === 0 && tokens[i].nesting >= 0) blockCount++;
+    if (tokens[i].type === 'heading_open') {
+      const level = Number(tokens[i].tag.slice(1)) || 1;
+      const inlineTok = tokens[i + 1];
+      const text = extractPlainHeadingText(inlineTok);
+      const id = slugify(text, usedSlugs);
+      const line = tokens[i].map ? tokens[i].map[0] + 1 + lineOffset : 1;
+      tokens[i].attrSet('id', id);
+      headings.push({ level, text, id, line });
     }
-    case 'paragraph':
-      return '<p' + lineAttrs(block, diffClass) + '>' + renderInline(block.text, ctx) + '</p>';
-    case 'hr':
-      return '<hr' + lineAttrs(block, diffClass) + '>';
-    case 'code': {
-      const langLabel = block.lang ? escapeHtml(block.lang) : '代码';
-      const body = highlightCode(block.code, block.lang);
-      const wrapClass = ['md-code-block', diffClass].filter(Boolean).join(' ');
-      return '<div' + lineAttrs(block, wrapClass) + '>' +
-        '<div class="md-code-head">' +
-        '<span class="md-code-lang">' + langLabel + '</span>' +
-        '<button type="button" class="md-code-copy">复制代码</button>' +
-        '</div>' +
-        '<pre><code>' + body + '</code></pre>' +
-        '</div>';
-    }
-    case 'blockquote': {
-      const inner = block.children.map(child => renderBlock(child, ctx)).join('\n');
-      if (block.alert) {
-        const cls = ['md-alert', 'md-alert-' + block.alert, diffClass].filter(Boolean).join(' ');
-        const title = ALERT_TITLES[block.alert] || block.alert.toUpperCase();
-        return '<div' + lineAttrs(block, cls) + '>' +
-          '<div class="md-alert-title">' + escapeHtml(title) + '</div>' +
-          inner + '</div>';
-      }
-      return '<blockquote' + lineAttrs(block, diffClass) + '>' + inner + '</blockquote>';
-    }
-    case 'table': {
-      const wrapClass = ['md-table-wrap', diffClass].filter(Boolean).join(' ');
-      const thead = '<thead><tr>' + block.headers.map((cell, idx) => {
-        const align = block.aligns[idx] ? ' class="align-' + block.aligns[idx] + '"' : '';
-        return '<th' + align + '>' + renderInline(cell, ctx) + '</th>';
-      }).join('') + '</tr></thead>';
-      const tbody = '<tbody>' + block.rows.map(row =>
-        '<tr>' + row.map((cell, idx) => {
-          const align = block.aligns[idx] ? ' class="align-' + block.aligns[idx] + '"' : '';
-          return '<td' + align + '>' + renderInline(cell, ctx) + '</td>';
-        }).join('') + '</tr>'
-      ).join('') + '</tbody>';
-      return '<div' + lineAttrs(block, wrapClass) + '><table>' + thead + tbody + '</table></div>';
-    }
-    case 'list': {
-      const tag = block.ordered ? 'ol' : 'ul';
-      const startAttr = block.ordered && block.start !== 1 ? ' start="' + block.start + '"' : '';
-      const hasTasks = block.items.some(item => item.task !== null);
-      const cls = [hasTasks ? 'md-task-list' : '', diffClass].filter(Boolean).join(' ');
-      const body = block.items.map(item => {
-        const itemCls = item.task !== null ? ' class="md-task-item"' : '';
-        const box = item.task !== null
-          ? '<input type="checkbox" disabled' + (item.task ? ' checked' : '') + ' aria-label="任务项"> '
-          : '';
-        const subs = item.sublists.map(sub => renderBlock(sub, ctx)).join('');
-        return '<li' + itemCls + '>' + box + renderInline(item.text, ctx) + subs + '</li>';
-      }).join('');
-      return '<' + tag + startAttr + lineAttrs(block, cls) + '>' + body + '</' + tag + '>';
-    }
-    default:
-      return '';
   }
-}
 
-export function renderFootnotes(ctx) {
-  if (!ctx.usedFootnotes.length) return '';
-  const items = ctx.usedFootnotes.map((id, idx) => {
-    const content = ctx.footnotes.get(id) || '';
-    return '<li id="md-fn-' + (idx + 1) + '">' + renderInline(content, ctx) + '</li>';
-  }).join('');
-  return '<div class="md-footnotes" role="region" aria-label="脚注"><hr><ol>' + items + '</ol></div>';
-}
+  const tocMarker = 'MDTOC_' + env.nonce + '_END';
+  const rawHtml = mdEngine.renderer.render(tokens, mdEngine.options, env);
+  let clean = sanitizeUserHtml(rawHtml, allowExternalImages);
+  if (clean.includes(tocMarker)) {
+    const tocHtml = buildInlineTocHtml(headings);
+    clean = clean.split(tocMarker).join(tocHtml);
+  }
+  clean = restoreSlots(clean, env);
 
-/**
- * 渲染完整 Markdown 为安全 HTML，同时返回标题目录与块统计。
- */
-export function renderMarkdown(source) {
-  const doc = parseMarkdown(source);
-  const parts = doc.blocks.map(block => renderBlock(block, doc));
-  const fnHtml = renderFootnotes(doc);
-  if (fnHtml) parts.push(fnHtml);
+  if (fm) {
+    const fmDiff = computeDiffClass(fm.lineStart, fm.lineEnd, lineDiffMap);
+    clean = buildFrontmatterHtml(fm, fmDiff) + '\n' + clean;
+  }
+
   return {
-    html: parts.join('\n'),
-    headings: doc.headings,
-    blockCount: doc.blocks.length
+    html: clean,
+    headings,
+    blockCount,
+    hasMermaid: env.hasMermaid || /class=["'][^"']*\bmermaid\b/i.test(clean)
   };
+}
+
+export function renderBlock(block) {
+  return block?.html || '';
+}
+
+export function renderFootnotes() {
+  return '';
+}
+
+async function loadMermaid() {
+  if (!mermaidPromise) {
+    mermaidPromise = import('./vendor/mermaid.js?v=4').then(mod => {
+      const instance = mod.default;
+      instance.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+        theme: 'neutral',
+        fontFamily: 'system-ui, "PingFang SC", "Microsoft YaHei", sans-serif'
+      });
+      return instance;
+    }).catch(err => {
+      mermaidPromise = null;
+      throw err;
+    });
+  }
+  return mermaidPromise;
+}
+
+export function warmMermaid() {
+  if (typeof window === 'undefined') return;
+  const run = () => { loadMermaid().catch(() => {}); };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 1200 });
+  else setTimeout(run, 120);
+}
+
+/**
+ * 按需加载 Mermaid 并渲染容器内所有未完成的图表块（带缓存与语法错误保护）。
+ */
+export async function hydrateMermaid(container) {
+  if (!container || typeof document === 'undefined') return;
+
+  // 兼容用户在 HTML 块内直接嵌套的 <pre class="mermaid"> 或 <div class="mermaid">
+  for (const rawNode of container.querySelectorAll('pre.mermaid, div.mermaid')) {
+    if (rawNode.closest('.md-mermaid-block')) continue;
+    const code = rawNode.textContent || '';
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = buildMermaidCardHtml(code, {}, { hasMermaid: true });
+    rawNode.replaceWith(wrapper.firstElementChild);
+  }
+
+  const pending = [...container.querySelectorAll('.md-mermaid-block:not(.md-mermaid-rendered)')];
+  if (!pending.length) return;
+
+  let mermaid;
+  try {
+    mermaid = await loadMermaid();
+  } catch (error) {
+    for (const block of pending) {
+      const stage = block.querySelector('.md-mermaid-stage');
+      if (stage) {
+        stage.innerHTML = '<div class="md-mermaid-error">无法加载 Mermaid 渲染引擎：' +
+          escapeHtml(error.message || '请刷新重试') + '</div>';
+      }
+    }
+    return;
+  }
+
+  for (const block of pending) {
+    if (!block.isConnected) continue;
+    const codeEl = block.querySelector('.md-mermaid-raw code');
+    const stage = block.querySelector('.md-mermaid-stage');
+    const dlBtn = block.querySelector('.md-mermaid-svg-dl');
+    const code = (codeEl?.textContent || '').trim();
+    if (!stage) continue;
+
+    if (!code) {
+      stage.innerHTML = '<div class="md-mermaid-error">空的 Mermaid 图表块</div>';
+      block.classList.add('md-mermaid-rendered');
+      continue;
+    }
+
+    const cached = mermaidSvgCache.get(code);
+    if (cached) {
+      stage.innerHTML = cached;
+      block.classList.add('md-mermaid-rendered');
+      if (dlBtn) dlBtn.hidden = false;
+      continue;
+    }
+
+    const renderId = 'md-mmd-' + (++mermaidIdSeq) + '-' + Date.now().toString(36);
+    try {
+      const { svg } = await mermaid.render(renderId, code);
+      // 清理可能残留的临时沙盒节点
+      document.getElementById('d' + renderId)?.remove();
+      document.getElementById(renderId)?.closest('[id^="dmd-mmd-"]')?.remove();
+
+      if (mermaidSvgCache.size >= MAX_MERMAID_CACHE) {
+        const oldestKey = mermaidSvgCache.keys().next().value;
+        mermaidSvgCache.delete(oldestKey);
+      }
+      mermaidSvgCache.set(code, svg);
+
+      if (block.isConnected) {
+        stage.innerHTML = svg;
+        block.classList.add('md-mermaid-rendered');
+        if (dlBtn) dlBtn.hidden = false;
+      }
+    } catch (error) {
+      document.getElementById('d' + renderId)?.remove();
+      document.getElementById(renderId)?.remove();
+      if (block.isConnected) {
+        const msg = (error?.str || error?.message || 'Mermaid 语法有误').split('\n')[0];
+        stage.innerHTML = '<div class="md-mermaid-error">' +
+          '<strong>Mermaid 语法错误：</strong>' + escapeHtml(msg) +
+          '</div>';
+        const rawPre = block.querySelector('.md-mermaid-raw');
+        const toggleBtn = block.querySelector('.md-mermaid-toggle');
+        if (rawPre) rawPre.hidden = false;
+        if (toggleBtn) {
+          toggleBtn.setAttribute('aria-pressed', 'true');
+          toggleBtn.textContent = '隐藏源码';
+        }
+        block.classList.add('md-mermaid-rendered');
+      }
+    }
+  }
 }

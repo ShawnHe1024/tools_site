@@ -1,5 +1,5 @@
-import { renderMarkdown } from './markdown-core.js?v=2';
-import { escapeRegex } from './search-core.js?v=2';
+import { hydrateMermaid, renderMarkdown } from './markdown-core.js?v=4';
+import { escapeRegex } from './search-core.js?v=4';
 
 function appendHighlighted(container, rawText, query) {
   container.replaceChildren();
@@ -59,7 +59,7 @@ export function openLarge(panel, file, kind = 'text') {
   const previewBox = get('.large-md-preview');
   const rowsBox = get('.rows');
   const arrayFile = isJson && file.name.toLowerCase().endsWith('.json');
-  const worker = new Worker(new URL('./large-worker.js?v=2', import.meta.url));
+  const worker = new Worker(new URL('./large-worker.js?v=4', import.meta.url));
   let current, stats, task, started, dirty;
   let lastEntries = [];
   let activeQuery = { mode: 'contains', key: '', term: '', caseSensitive: false, regex: false };
@@ -116,8 +116,9 @@ export function openLarge(panel, file, kind = 'text') {
   function renderMarkdownPage() {
     if (!previewBox || previewBox.hidden) return;
     const joined = lastEntries.map(e => e.raw).join('\n');
-    const { html } = renderMarkdown(joined);
+    const { html, hasMermaid } = renderMarkdown(joined);
     previewBox.innerHTML = html || '<p class="md-empty">当前页没有可预览的 Markdown 内容。</p>';
+    if (hasMermaid) hydrateMermaid(previewBox);
   }
 
   function render(entries) {

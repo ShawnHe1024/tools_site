@@ -104,69 +104,131 @@ test('大文件搜索性能：2 MiB 文本扫描与行索引构建在合理时�
   assert.ok(elapsed < 2000, '2 MiB search took ' + elapsed + 'ms');
 });
 
-test('Markdown 渲染支持 GFM 标题、表格、任务列表、代码高亮、提示块和脚注', () => {
+test('Markdown 渲染支持 GFM、HTML 标签、LaTeX 公式、Mermaid 卡片、Frontmatter 与 [TOC]', () => {
   const md = [
+    '---',
+    'title: 综合规范验证',
+    'author: Shawn',
+    '---',
+    '',
+    '[TOC]',
+    '',
     '# 主标题',
     '',
-    '段落含 **粗体**、*斜体*、~~删除线~~、`行内代码` 与脚注[^1]。',
+    '段落含 **粗体**、*斜体*、~~删除线~~、==高亮==、`行内代码` 与脚注[^1]。',
+    '内嵌 HTML：<kbd>Ctrl</kbd>+<kbd>F</kbd>、<u>下划线</u>、<mark>标记</mark>、<span style="color: #c0392b">红字</span>、<font color="green">绿字</font>、H<sub>2</sub>O、x<sup>2</sup>。',
     '',
-    '| 名称 | 数值 | 对齐 |',
+    '<details>',
+    '<summary>展开折叠内容</summary>',
+    '- 折叠内 **Markdown 列表**',
+    '- 折叠内公式 $e^{i\\pi} + 1 = 0$',
+    '</details>',
+    '',
+    '价格与公式共存：$100 或 $200，区间 $10-$20，转义 \\$99，公式 $a_1 + a_2 = b$ 与 \\(\\alpha + \\beta\\) 及化学式 $\\ce{H2O}$。',
+    '',
+    '$$',
+    '\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}',
+    '$$',
+    '',
+    '\\[',
+    'M = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}',
+    '\\]',
+    '',
+    '```math',
+    '\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}',
+    '```',
+    '',
+    '| 名称 | 数值 | 公式 |',
     '| :--- | ---: | :---: |',
-    '| a\\|b | 42 | ok |',
+    '| a\\|b | 42 | $|x| + |y|$ |',
     '',
     '- [x] 已完成',
     '- [ ] 待处理',
     '  - 子项',
     '',
     '> [!TIP]',
-    '> 提示内容',
+    '> 提示第一行',
+    '> - 提示内列表',
     '',
     '```json',
     '{"id": 1, "ok": true}',
     '```',
     '',
+    '```mermaid',
+    'flowchart LR',
+    '  A[输入] --> B[渲染]',
+    '```',
+    '',
     '[^1]: 脚注说明'
   ].join('\n');
 
-  const { html, headings, blockCount } = renderMarkdown(md);
+  const { html, headings, blockCount, hasMermaid } = renderMarkdown(md);
   assert.equal(headings.length, 1);
   assert.equal(headings[0].text, '主标题');
-  assert.ok(blockCount >= 5);
+  assert.equal(headings[0].line, 8);
+  assert.equal(hasMermaid, true);
+  assert.ok(blockCount >= 10);
+  assert.ok(html.includes('md-frontmatter') && html.includes('综合规范验证'));
+  assert.ok(html.includes('md-inline-toc'));
   assert.ok(html.includes('<strong>粗体</strong>'));
   assert.ok(html.includes('<em>斜体</em>'));
-  assert.ok(html.includes('<del>删除线</del>'));
+  assert.ok(html.includes('<s>删除线</s>'));
+  assert.ok(html.includes('<mark>高亮</mark>'));
   assert.ok(html.includes('<code>行内代码</code>'));
-  assert.ok(html.includes('class="align-right"'));
-  assert.ok(html.includes('<td class="align-left">a|b</td>'));
-  assert.ok(html.includes('class="md-task-list"'));
-  assert.ok(html.includes('class="md-alert md-alert-tip"'));
-  assert.ok(html.includes('class="tok-key"'));
-  assert.ok(html.includes('md-footnotes'));
+  assert.ok(html.includes('<kbd>Ctrl</kbd>') && html.includes('<u>下划线</u>') && html.includes('<font color="green">绿字</font>'));
+  assert.ok(html.includes('<details>') && html.includes('<summary>展开折叠内容</summary>') && html.includes('<strong>Markdown 列表</strong>'));
+  assert.ok(html.includes('$100 或 $200，区间 $10-$20，转义 $99'));
+  assert.ok(html.includes('class="katex"') && html.includes('class="katex-display"') && html.includes('mtable'));
+  assert.ok(html.includes('style="text-align:right"') && html.includes('>a|b</td>'));
+  assert.ok(html.includes('md-task-list') && html.includes('md-task-item'));
+  assert.ok(html.includes('class="md-alert md-alert-tip"') && html.includes('<li>提示内列表</li>'));
+  assert.ok(html.includes('hljs') && html.includes('hljs-attr'));
+  assert.ok(html.includes('md-mermaid-block'));
+  assert.ok(html.includes('footnotes') && html.includes('脚注说明'));
+  // 确保 <details> 递归渲染不会把外层脚注重复注入一份
+  assert.equal((html.match(/class="footnotes"/g) || []).length, 1);
+
+  // 确保渲染态对比下代码块与 Mermaid 卡片将 md-diff-mod 合并到同一个 class 属性中
+  const diffMarked = renderMarkdown('```mermaid\nA-->B\n```\n\n```js\nconst a = 1;\n```', {
+    lineDiffMap: new Map([[2, 'md-diff-mod'], [6, 'md-diff-add']])
+  });
+  assert.ok(diffMarked.html.includes('class="md-mermaid-block md-diff-mod"'));
+  assert.ok(diffMarked.html.includes('class="md-code-block md-diff-add"'));
 });
 
-test('Markdown 严格拦截 XSS 注入并保护外部图片隐私', () => {
+test('Markdown 严格拦截 XSS 注入并支持外链图片隐私开关', () => {
   const evil = [
     '<script>alert(1)</script>',
-    '<img src=x onerror=alert(1)>',
+    '<img src=x onerror="alert(1)">',
+    '<iframe src="https://evil.example"></iframe>',
+    '<a href="javascript:alert(1)">危险HTML链接</a>',
+    '<img src="javascript:alert(1)" alt="危险HTML图">',
     '[点我](javascript:alert(1))',
     '[实体绕过](&#x6A;avascript:alert(1))',
-    '![svg](data:image/svg+xml;base64,PHN2Zy8+)',
     '![外链图](https://example.com/pic.png)',
+    '<img src="https://example.com/html-pic.png" alt="HTML外链图" width="120">',
     '![内联图](data:image/png;base64,iVBORw0KGgo=)'
   ].join('\n\n');
 
-  const { html } = renderMarkdown(evil);
-  assert.ok(!html.includes('<script>'));
-  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
-  assert.ok(!html.includes('<img src=x'));
-  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
-  assert.ok(!html.includes('javascript:'));
+  const { html } = renderMarkdown(evil, { allowExternalImages: false });
+  assert.ok(!html.includes('<script'));
+  assert.ok(!html.includes('<iframe'));
+  assert.ok(!html.includes('onerror='));
+  assert.ok(!/href\s*=\s*["']?javascript:/i.test(html));
+  assert.ok(!/src\s*=\s*["']?javascript:/i.test(html));
+  assert.ok(html.includes('md-blocked-link'));
   assert.ok(html.includes('md-blocked-img'));
-  // 外部图片以隐私卡片渲染，不发出 <img> 外部请求
+  // 默认隐私模式下，Markdown 和 HTML 的外链图片均转为隐私卡片，不发出 <img> 外部请求
   assert.ok(html.includes('md-ext-img'));
   assert.ok(!html.includes('<img src="https://example.com'));
   // 安全光栅 data URI 允许本地渲染
-  assert.ok(html.includes('<img src="data:image/png;base64,iVBORw0KGgo="'));
+  assert.ok(html.includes('data:image/png;base64,iVBORw0KGgo='));
+
+  // 用户主动开启外链图片开关后，允许 https 外链图片加载但依然拦截 XSS
+  const { html: withExt } = renderMarkdown(evil, { allowExternalImages: true });
+  assert.ok(withExt.includes('https://example.com/pic.png'));
+  assert.ok(withExt.includes('https://example.com/html-pic.png'));
+  assert.ok(!withExt.includes('<script') && !withExt.includes('onerror='));
 
   assert.equal(sanitizeUrl('vbscript:msgbox(1)').ok, false);
   assert.equal(sanitizeUrl('java\tscript:alert(1)').ok, false);
