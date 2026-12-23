@@ -16,6 +16,10 @@ const tools = {
     types: 'pdf', limit: 100, action: '生成 Word',
     intro: '将 PDF 转为 DOCX，选择提取文字或按页保留版面。'
   },
+  'pdf-images': {
+    types: 'pdf', limit: 100, action: '提取图片',
+    intro: '提取 PDF 中的内嵌图片或按页转为图片，支持全部提取、指定单页或页码范围。'
+  },
   image: {
     types: photo, limit: 50, action: '压缩图片',
     intro: '调整画质和长边尺寸，导出更小的静态图片。',
@@ -78,6 +82,9 @@ function message(text, error = false) {
 
 function clearResult() {
   if ($('download').href) URL.revokeObjectURL($('download').href);
+  for (const link of $('preview').querySelectorAll('a[href^="blob:"]')) {
+    URL.revokeObjectURL(link.href);
+  }
   $('download').removeAttribute('href');
   $('preview').replaceChildren();
   $('print').onclick = null;
@@ -91,7 +98,9 @@ function updateSettings() {
   const png = $('format').value === 'image/png';
   for (const row of $('options').querySelectorAll('label')) {
     row.hidden = !row.dataset.for.split(' ').includes(active) ||
-      (row.id === 'qualityRow' && tool.types === photo && png);
+      (row.id === 'qualityRow' && (tool.types === photo || active === 'pdf-images') && png) ||
+      (row.id === 'pageRangeRow' && $('pageScope').value !== 'custom') ||
+      (row.id === 'dpiRow' && active === 'pdf-images' && $('extractMode').value !== 'page');
   }
   $('level').value = $('quality').value + '%';
   let hint = tool.hint;
@@ -101,6 +110,17 @@ function updateSettings() {
   if (active === 'pdf') hint = $('pdfMode').value === 'keep'
     ? '只重编码支持的内嵌图片，保留文字。纯文字或已经压缩过的文件可能不会变小。'
     : '每页转为 JPEG 后重建 PDF。文字不可搜索，链接、表单与批注等交互功能将丢失。';
+  if (active === 'pdf-images') {
+    $('pageRange').placeholder = items[0]?.pages
+      ? '如 2 或 1, 3-5（共 ' + items[0].pages + ' 页）'
+      : '如 2 或 1, 3-5, 8';
+    const modeNote = $('extractMode').value === 'embedded'
+      ? '按原始像素尺寸提取页面内的位图对象；若页面由矢量插图或复杂叠层组成，可切换为「整页转为图片」。'
+      : '将所选页面按指定分辨率渲染为图片，完整保留矢量图、文字与版面。';
+    const formatNote = png ? 'PNG 无损导出并保留透明通道。'
+      : $('format').value === 'image/jpeg' ? 'JPEG 透明区域自动填充白色。' : 'WebP 兼顾较小体积与透明通道。';
+    hint = modeNote + formatNote + '多张图片自动打包为 ZIP，也可在下方逐张预览下载。';
+  }
   $('hint').textContent = hint;
 }
 
@@ -144,7 +164,7 @@ function showFiles() {
   drop.classList.toggle('compact', !!items.length);
   const multiple = meta ? batch : tool.multi;
   drop.querySelector('span').textContent = !items.length ? '点击选择' : multiple ? '继续添加' : '更换文件';
-  items.forEach(({ file, url, width, height }, i) => {
+  items.forEach(({ file, url, width, height, pages }, i) => {
     const li = document.createElement('li');
     if (url && active !== 'crop') {
       const image = new Image();
@@ -156,7 +176,8 @@ function showFiles() {
     name.textContent = (multiple ? (i + 1) + '. ' : '') + file.name;
     name.title = file.name;
     const info = document.createElement('small');
-    info.textContent = (width ? width + ' × ' + height + ' · ' : '') + size(file.size);
+    info.textContent = (width ? width + ' × ' + height + ' · ' : '') +
+      (pages ? '共 ' + pages + ' 页 · ' : '') + size(file.size);
     const reason = batch && skipReason(items[i]);
     if (reason) {
       info.textContent = reason;
@@ -187,6 +208,7 @@ function showFiles() {
     $('source').src = items[0].url;
     fullCrop();
   }
+  if (active === 'pdf-images') updateSettings();
   setBusy(false);
 }
 
@@ -223,8 +245,14 @@ function selectTool() {
     : active === 'video'
     ? formats + ' · 支持数 GiB 大视频'
     : formats + (tool.multi ? ' · 可多选，共' : ' · 单个') + ' ≤ ' + tool.limit + ' MiB';
-  $('format').value = active === 'image' ? 'image/webp' : 'image/png';
+  $('format').value = ['image', 'pdf-images'].includes(active) ? 'image/webp' : 'image/png';
   $('quality').value = active === 'pdf' ? 70 : 80;
+  $('dpi').value = active === 'pdf-images' ? '150' : '96';
+  if (active === 'pdf-images') {
+    $('extractMode').value = 'embedded';
+    $('pageScope').value = 'all';
+    $('pageRange').value = '';
+  }
   updateSettings();
   clearFiles();
 }
@@ -263,6 +291,12 @@ async function addFiles(files, append = false) {
           if (!batch || controller.signal.aborted) throw error;
           item.metadata = { readOnly: '读取失败。' + error.message };
         }
+        controller.signal.throwIfAborted();
+      }
+      if (active === 'pdf-images') {
+        const { getPdfPageCount } = await import('./pdf-images.js?v=5');
+        controller.signal.throwIfAborted();
+        item.pages = await getPdfPageCount(file, controller.signal);
         controller.signal.throwIfAborted();
       }
       if (tool.types === photo) {
@@ -350,6 +384,96 @@ surface.onpointerdown = event => {
   surface.onlostpointercapture = () => surface.onpointermove = null;
 };
 
+function presentPdfImages(extraction, format, qualityPct) {
+  const formatName = { 'image/webp': 'WebP', 'image/jpeg': 'JPEG', 'image/png': 'PNG' }[format] || 'PNG';
+  const formatDesc = format === 'image/png' ? formatName + '（无损）' : formatName + ' · 质量 ' + qualityPct + '%';
+  const download = $('download');
+  download.textContent = extraction.isZip ? '下载全部 ZIP' : '下载图片';
+  download.download = extraction.name;
+  download.href = URL.createObjectURL(extraction.blob);
+  download.hidden = false;
+  $('print').hidden = true;
+  $('outName').textContent = extraction.name;
+
+  if (!extraction.isZip) {
+    const only = extraction.images[0];
+    $('summary').textContent = '第 ' + only.page + ' 页（共 ' + extraction.totalPages + ' 页）· ' +
+      only.width + ' × ' + only.height + ' · ' + formatDesc + ' · ' + size(only.blob.size);
+    const img = new Image();
+    img.alt = only.name;
+    img.src = download.href;
+    $('preview').append(img);
+    $('result').hidden = false;
+    return;
+  }
+
+  const scopeDesc = extraction.extractMode === 'page'
+    ? '已将 ' + extraction.images.length + ' 页转为图片（文档共 ' + extraction.totalPages + ' 页）'
+    : '共提取 ' + extraction.images.length + ' 张图片（来自 ' + extraction.pagesWithImages + ' / ' +
+      extraction.selectedPages + ' 页，文档共 ' + extraction.totalPages + ' 页）';
+  $('summary').textContent = scopeDesc + ' · ' + formatDesc + ' · ZIP ' + size(extraction.blob.size);
+
+  const grid = document.createElement('div');
+  grid.className = 'image-grid';
+  const PAGE_BATCH = 60;
+  let rendered = 0;
+
+  const appendBatch = () => {
+    const end = Math.min(extraction.images.length, rendered + PAGE_BATCH);
+    for (; rendered < end; rendered++) {
+      const item = extraction.images[rendered];
+      const url = URL.createObjectURL(item.blob);
+      const card = document.createElement('div');
+      card.className = 'image-card';
+
+      const thumb = document.createElement('div');
+      thumb.className = 'image-thumb';
+      const img = new Image();
+      img.loading = 'lazy';
+      img.alt = item.name;
+      img.src = url;
+      thumb.append(img);
+
+      const meta = document.createElement('div');
+      meta.className = 'image-meta';
+      const text = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = extraction.extractMode === 'page'
+        ? '第 ' + item.page + ' 页'
+        : '第 ' + item.page + ' 页 #' + item.index;
+      title.title = item.name;
+      const detail = document.createElement('small');
+      detail.textContent = item.width + ' × ' + item.height + ' · ' + size(item.blob.size);
+      text.append(title, detail);
+
+      const save = document.createElement('a');
+      save.href = url;
+      save.download = item.name;
+      save.textContent = '下载';
+      save.setAttribute('aria-label', '下载 ' + item.name);
+      meta.append(text, save);
+
+      card.append(thumb, meta);
+      grid.append(card);
+    }
+    if (rendered < extraction.images.length) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'plain image-more';
+      more.textContent = '显示其余 ' + (extraction.images.length - rendered) + ' 张预览';
+      more.onclick = () => {
+        more.remove();
+        appendBatch();
+      };
+      grid.append(more);
+    }
+  };
+
+  appendBatch();
+  $('preview').append(grid);
+  $('result').hidden = false;
+}
+
 function present(blob, elapsed, name, skippedCount = 0) {
   const saved = blob instanceof File;
   const ext = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/png': 'png', 'video/mp4': 'mp4' };
@@ -399,6 +523,10 @@ async function run(strip = false) {
   if (job) return;
   if (active === 'crop' && controls.some(c => !c.reportValidity())) return;
   if (active === 'join' && !$('gap').reportValidity()) return;
+  if (active === 'pdf-images' && $('pageScope').value === 'custom' && !$('pageRange').value.trim()) {
+    $('pageRange').focus();
+    return message('请输入要提取的页码或范围，如 2 或 1, 3-5。', true);
+  }
   clearResult();
   const controller = job = new AbortController();
   const { signal } = controller;
@@ -412,6 +540,9 @@ async function run(strip = false) {
       if (active === 'metadata') {
         const label = items.length > 1 ? ' · ' + position : '';
         message('正在处理元信息… ' + (n * 100).toFixed(1) + '%' + label);
+      }
+      if (active === 'pdf-images') {
+        message('正在提取图片… ' + Math.round(n * 100) + '%' + (position ? ' · ' + position : ''));
       }
       if (active === 'video') {
         const remaining = n > 0.01 ? ' · 预计剩余 ' + duration(elapsed / n - elapsed) : '';
@@ -444,6 +575,17 @@ async function run(strip = false) {
       const frame = await previewWord(file, $('preview'), signal);
       $('print').onclick = () => frame.contentWindow.print();
       $('print').hidden = false;
+    } else if (active === 'pdf-images') {
+      const { extractPdfImages } = await import('./pdf-images.js?v=5');
+      signal.throwIfAborted();
+      const extraction = await extractPdfImages(file, {
+        ...options,
+        extractMode: $('extractMode').value,
+        pageScope: $('pageScope').value,
+        pageRange: $('pageRange').value
+      });
+      signal.throwIfAborted();
+      presentPdfImages(extraction, options.format, $('quality').valueAsNumber);
     } else {
       switch (active) {
         case 'pdf-word': result = await (await import('./pdf.js')).pdfToWord(file, options); break;
@@ -490,7 +632,17 @@ async function run(strip = false) {
   }
 }
 
-$('options').oninput = () => { clearResult(); updateSettings(); };
+$('options').oninput = e => {
+  clearResult();
+  updateSettings();
+  if (e.target === $('pageScope') && $('pageScope').value === 'custom') $('pageRange').focus();
+};
+$('pageRange').onkeydown = e => {
+  if (e.key === 'Enter' && !$('run').disabled) {
+    e.preventDefault();
+    run();
+  }
+};
 $('bounds').oninput = drawCrop;
 $('full').onclick = fullCrop;
 $('fields').oninput = clearResult;
