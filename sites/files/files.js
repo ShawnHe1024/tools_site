@@ -1,6 +1,16 @@
 import { processImage, joinImages, imagesToPdf } from './images.js';
 import { compressVideo, memoryLimit } from './video.js?v=4';
 import { readMetadata, showMetadata, editedFields, skipReason, writeBatch } from './metadata.js?v=4';
+import {
+  clearImageEditors,
+  resetToolEditorDefaults,
+  showImageEditors,
+  refreshImageEditorFormat,
+  executeRotate,
+  executeWatermark,
+  executeDewatermark,
+  bindImageEditorEvents
+} from './image-editor-ui.js?v=7';
 
 if (location.origin === 'http://tools.hexiangup.com') location.replace(location.href.replace(/^http:/, 'https:'));
 
@@ -39,6 +49,11 @@ const tools = {
     intro: '拖入图片、视频或文档，自动提取元信息。多选可统一写入或清除，打包下载 ZIP。',
     hint: '其他格式仅提取文件名、类型、大小和修改时间。导出的 JSON 包含原始信息，分享前请检查。'
   },
+  rotate: {
+    types: photo, limit: 100, multi: true, action: '导出旋转图片',
+    intro: '支持 90° 左/右转、180°、水平/垂直镜像翻转，以及 ±45° 自由角度倾斜纠偏。可单张实时预览或多图批量处理。',
+    hint: '自由角度微调默认自动计算最大内接矩形裁掉空白角；如需保留完整四角可切换边角处理方式。'
+  },
   join: {
     types: photo, limit: 100, multi: true, action: '拼接图片',
     intro: '按列表顺序纵向拼长图，或横向并排。可调整顺序和留白。',
@@ -48,6 +63,16 @@ const tools = {
     types: photo, limit: 50, action: '裁剪图片',
     intro: '在原图上拖出选区，也可以直接输入裁剪位置和尺寸。',
     hint: '位置从左上角算起，单位为原图像素。支持鼠标和触屏拖选。'
+  },
+  watermark: {
+    types: photo, limit: 100, multi: true, action: '导出水印图片',
+    intro: '为一张或多张图片添加满屏斜向防盗用文字水印，或可自由拖动定位的角落文字 / 透明 Logo 水印。',
+    hint: '字号与 Logo 大小按原图尺寸等比自适应，不同分辨率的图片批量处理也能保持一致比例。'
+  },
+  dewatermark: {
+    types: photo, limit: 50, action: '去除水印',
+    intro: '支持「涂抹 / 框选消除」角落 Logo、日期与文字贴纸，或使用「文档浅色底纹去除」清理白底/浅底文档的满屏浅色平铺水印。',
+    hint: '局部涂抹建议完整覆盖文字抗锯齿边缘，处理后可直接在画布上继续精修或按住对比原图；复杂彩色纹理上的大面积半透明水印仅作近似纹理修补。'
   },
   'images-pdf': {
     types: photo, limit: 100, multi: true, action: '生成 PDF',
@@ -435,7 +460,8 @@ function setBusy(busy) {
   drop.disabled = $('options').disabled = $('fields').disabled = $('strip').disabled = busy;
   $('run').disabled = busy || items.length < (active === 'join' ? 2 : 1);
   $('append').disabled = $('clear').disabled = busy;
-  $('list').inert = $('cropper').inert = $('pdfPreviewPanel').inert = busy;
+  $('list').inert = $('cropper').inert = $('pdfPreviewPanel').inert =
+    $('rotatePanel').inert = $('watermarkPanel').inert = $('dewatermarkPanel').inert = busy;
   $('cancel').disabled = false;
   $('cancel').hidden = bar.hidden = !busy;
   bar.removeAttribute('value');
@@ -463,6 +489,11 @@ function showFiles() {
         (writable < items.length ? ' · ' + (items.length - writable) + ' 个无法打包' : '');
     }
   }
+  if (active === 'rotate') {
+    $('run').textContent = items.length > 1 ? '批量旋转并打包' : tool.action;
+  } else if (active === 'watermark') {
+    $('run').textContent = items.length > 1 ? '批量加水印并打包' : tool.action;
+  }
   if (active === 'video') {
     const large = items[0]?.file.size > memoryLimit;
     $('run').textContent = large ? '选择保存位置并压缩' : tool.action;
@@ -474,7 +505,7 @@ function showFiles() {
   drop.querySelector('span').textContent = !items.length ? '点击选择' : multiple ? '继续添加' : '更换文件';
   items.forEach(({ file, url, width, height, pages }, i) => {
     const li = document.createElement('li');
-    if (url && active !== 'crop') {
+    if (url && !['crop', 'dewatermark'].includes(active)) {
       const image = new Image();
       image.alt = '';
       image.src = url;
@@ -517,6 +548,7 @@ function showFiles() {
     fullCrop();
   }
   buildPdfPreview();
+  showImageEditors(active, items);
   if (active === 'pdf-images') updateSettings();
   setBusy(false);
 }
@@ -525,6 +557,7 @@ function clearFiles() {
   job?.abort();
   job = null;
   destroyPdfPreview();
+  clearImageEditors();
   $('source').removeAttribute('src');
   if (items[0]?.url?.startsWith('blob:')) URL.revokeObjectURL(items[0].url);
   items.length = 0;
@@ -563,6 +596,7 @@ function selectTool() {
     $('pageScope').value = 'all';
     $('pageRange').value = '';
   }
+  resetToolEditorDefaults(active);
   updateSettings();
   clearFiles();
 }
@@ -604,7 +638,7 @@ async function addFiles(files, append = false) {
         controller.signal.throwIfAborted();
       }
       if (active === 'pdf-images') {
-        pdfImagesMod = await import('./pdf-images.js?v=6');
+        pdfImagesMod = await import('./pdf-images.js?v=7');
         controller.signal.throwIfAborted();
         item.preview = await pdfImagesMod.openPdfPreview(file, controller.signal);
         item.pages = item.preview.numPages;
@@ -697,6 +731,82 @@ surface.onpointerdown = event => {
   surface.onlostpointercapture = () => surface.onpointermove = null;
 };
 
+function renderImageGallery(images, extractMode) {
+  const grid = document.createElement('div');
+  grid.className = 'image-grid';
+  const PAGE_BATCH = 60;
+  let rendered = 0;
+
+  const appendBatch = () => {
+    const end = Math.min(images.length, rendered + PAGE_BATCH);
+    for (; rendered < end; rendered++) {
+      const item = images[rendered];
+      const url = URL.createObjectURL(item.blob);
+      const card = document.createElement('div');
+      card.className = 'image-card';
+
+      const thumb = document.createElement('div');
+      thumb.className = 'image-thumb';
+      const img = new Image();
+      img.loading = 'lazy';
+      img.alt = item.name;
+      img.src = url;
+      thumb.append(img);
+
+      const meta = document.createElement('div');
+      meta.className = 'image-meta';
+      const text = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = item.label || (extractMode === 'page'
+        ? '第 ' + item.page + ' 页'
+        : '第 ' + item.page + ' 页 #' + item.index);
+      title.title = item.name;
+      const detail = document.createElement('small');
+      detail.textContent = item.width + ' × ' + item.height + ' · ' + size(item.blob.size);
+      text.append(title, detail);
+
+      const save = document.createElement('a');
+      save.href = url;
+      save.download = item.name;
+      save.textContent = '下载';
+      save.setAttribute('aria-label', '下载 ' + item.name);
+      meta.append(text, save);
+
+      card.append(thumb, meta);
+      grid.append(card);
+    }
+    if (rendered < images.length) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'plain image-more';
+      more.textContent = '显示其余 ' + (images.length - rendered) + ' 张预览';
+      more.onclick = () => {
+        more.remove();
+        appendBatch();
+      };
+      grid.append(more);
+    }
+  };
+
+  appendBatch();
+  $('preview').append(grid);
+}
+
+function presentBatchImages(batchOut, format, qualityPct) {
+  const formatName = { 'image/webp': 'WebP', 'image/jpeg': 'JPEG', 'image/png': 'PNG' }[format] || 'PNG';
+  const formatDesc = format === 'image/png' ? formatName + '（无损）' : formatName + ' · 质量 ' + qualityPct + '%';
+  const download = $('download');
+  download.textContent = '下载全部 ZIP';
+  download.download = batchOut.name;
+  download.href = URL.createObjectURL(batchOut.blob);
+  download.hidden = false;
+  $('print').hidden = true;
+  $('outName').textContent = batchOut.name;
+  $('summary').textContent = '已处理 ' + batchOut.images.length + ' 张图片 · ' + formatDesc + ' · ZIP ' + size(batchOut.blob.size);
+  renderImageGallery(batchOut.images);
+  $('result').hidden = false;
+}
+
 function presentPdfImages(extraction, format, qualityPct) {
   const formatName = { 'image/webp': 'WebP', 'image/jpeg': 'JPEG', 'image/png': 'PNG' }[format] || 'PNG';
   const formatDesc = format === 'image/png' ? formatName + '（无损）' : formatName + ' · 质量 ' + qualityPct + '%';
@@ -725,65 +835,7 @@ function presentPdfImages(extraction, format, qualityPct) {
     : '共提取 ' + extraction.images.length + ' 张图片（来自 ' + extraction.pagesWithImages + ' / ' +
       extraction.selectedPages + ' 页，文档共 ' + extraction.totalPages + ' 页）';
   $('summary').textContent = scopeDesc + ' · ' + formatDesc + ' · ZIP ' + size(extraction.blob.size);
-
-  const grid = document.createElement('div');
-  grid.className = 'image-grid';
-  const PAGE_BATCH = 60;
-  let rendered = 0;
-
-  const appendBatch = () => {
-    const end = Math.min(extraction.images.length, rendered + PAGE_BATCH);
-    for (; rendered < end; rendered++) {
-      const item = extraction.images[rendered];
-      const url = URL.createObjectURL(item.blob);
-      const card = document.createElement('div');
-      card.className = 'image-card';
-
-      const thumb = document.createElement('div');
-      thumb.className = 'image-thumb';
-      const img = new Image();
-      img.loading = 'lazy';
-      img.alt = item.name;
-      img.src = url;
-      thumb.append(img);
-
-      const meta = document.createElement('div');
-      meta.className = 'image-meta';
-      const text = document.createElement('div');
-      const title = document.createElement('strong');
-      title.textContent = extraction.extractMode === 'page'
-        ? '第 ' + item.page + ' 页'
-        : '第 ' + item.page + ' 页 #' + item.index;
-      title.title = item.name;
-      const detail = document.createElement('small');
-      detail.textContent = item.width + ' × ' + item.height + ' · ' + size(item.blob.size);
-      text.append(title, detail);
-
-      const save = document.createElement('a');
-      save.href = url;
-      save.download = item.name;
-      save.textContent = '下载';
-      save.setAttribute('aria-label', '下载 ' + item.name);
-      meta.append(text, save);
-
-      card.append(thumb, meta);
-      grid.append(card);
-    }
-    if (rendered < extraction.images.length) {
-      const more = document.createElement('button');
-      more.type = 'button';
-      more.className = 'plain image-more';
-      more.textContent = '显示其余 ' + (extraction.images.length - rendered) + ' 张预览';
-      more.onclick = () => {
-        more.remove();
-        appendBatch();
-      };
-      grid.append(more);
-    }
-  };
-
-  appendBatch();
-  $('preview').append(grid);
+  renderImageGallery(extraction.images, extraction.extractMode);
   $('result').hidden = false;
 }
 
@@ -857,6 +909,12 @@ async function run(strip = false) {
       if (active === 'pdf-images') {
         message('正在提取图片… ' + Math.round(n * 100) + '%' + (position ? ' · ' + position : ''));
       }
+      if (['rotate', 'watermark'].includes(active)) {
+        message('正在处理图片… ' + Math.round(n * 100) + '%' + (position ? ' · ' + position : ''));
+      }
+      if (active === 'dewatermark') {
+        message('正在消除水印… ' + Math.round(n * 100) + '%');
+      }
       if (active === 'video') {
         const remaining = n > 0.01 ? ' · 预计剩余 ' + duration(elapsed / n - elapsed) : '';
         message('压缩 ' + (n * 100).toFixed(1) + '% · 已处理视频 ' + duration(position) + ' · 已用时 ' + duration(elapsed) + remaining);
@@ -889,7 +947,7 @@ async function run(strip = false) {
       $('print').onclick = () => frame.contentWindow.print();
       $('print').hidden = false;
     } else if (active === 'pdf-images') {
-      const { extractPdfImages } = pdfImagesMod || await import('./pdf-images.js?v=6');
+      const { extractPdfImages } = pdfImagesMod || await import('./pdf-images.js?v=7');
       signal.throwIfAborted();
       const extraction = await extractPdfImages(file, {
         ...options,
@@ -899,6 +957,20 @@ async function run(strip = false) {
       });
       signal.throwIfAborted();
       presentPdfImages(extraction, options.format, $('quality').valueAsNumber);
+    } else if (active === 'rotate' || active === 'watermark') {
+      const batchOut = active === 'rotate'
+        ? await executeRotate(items, options)
+        : await executeWatermark(items, options);
+      signal.throwIfAborted();
+      if (batchOut.isZip) {
+        presentBatchImages(batchOut, options.format, $('quality').valueAsNumber);
+      } else {
+        present(batchOut.blob, elapsed, batchOut.name);
+      }
+    } else if (active === 'dewatermark') {
+      const cleanOut = await executeDewatermark(file, options);
+      signal.throwIfAborted();
+      present(cleanOut.blob, elapsed, cleanOut.name);
     } else {
       switch (active) {
         case 'pdf-word': result = await (await import('./pdf.js')).pdfToWord(file, options); break;
@@ -948,6 +1020,7 @@ async function run(strip = false) {
 $('options').oninput = e => {
   clearResult();
   updateSettings();
+  if (e.target === $('format')) refreshImageEditorFormat(active);
   if (e.target === $('pageScope') && $('pageScope').value === 'custom') $('pageRange').focus();
 };
 $('pageRange').onkeydown = e => {
@@ -1021,5 +1094,6 @@ document.ondrop = e => {
   drop.classList.remove('over');
   addFiles(e.dataTransfer.files);
 };
+bindImageEditorEvents(clearResult);
 window.addEventListener('hashchange', selectTool);
 selectTool();

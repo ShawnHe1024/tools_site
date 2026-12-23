@@ -41,8 +41,11 @@
 | [图片压缩](https://tools.hexiangup.com/sites/files/#image) | 可限制长边并选择 WebP、JPEG 或 PNG。JPEG 透明区域填白，PNG 可用缩小尺寸来减小体积。 |
 | [视频压缩](https://tools.hexiangup.com/sites/files/#video) | 读取浏览器能解码的 MP4、M4V、MOV、WebM、MKV，输出 MP4（H.264 / AAC）。可选 480p、720p、1080p 高度上限。超过 500 MiB 自动启用分块写盘，详见下方说明。字幕等附加轨道可能丢失。 |
 | [PDF 压缩](https://tools.hexiangup.com/sites/files/#pdf) | 优先压缩支持的内嵌 RGB 图片并保留文字。若压缩效果不佳，可用整页图片模式，代价是丢失文字层、链接和表单等交互功能。重新保存可能使数字签名失效，请保留原件。 |
-| [图片拼接](https://tools.hexiangup.com/sites/files/#join) | 多选图片，调整顺序，纵向等宽或横向等高拼接，可设置白色间距。 |
+| [旋转翻转](https://tools.hexiangup.com/sites/files/#rotate) | 支持 90° 左/右转、180°、水平/垂直镜像翻转及 ±45° 自由角度倾斜纠偏（带构图辅助线，可选自动计算最大内接矩形裁边或保留完整外框填充白底/透明/黑底）。支持单张实时预览与多图批量打包 ZIP。 |
 | [图片裁剪](https://tools.hexiangup.com/sites/files/#crop) | 在原图上拖选，或输入像素位置和尺寸。 |
+| [图片拼接](https://tools.hexiangup.com/sites/files/#join) | 多选图片，调整顺序，纵向等宽或横向等高拼接，可设置白色间距。 |
+| [添加水印](https://tools.hexiangup.com/sites/files/#watermark) | 支持多行文字水印（颜色、字体、暗影/描边）与透明 Logo 图片水印，可选满屏斜向交错平铺或单处定位（9 宫格预设及直接在预览图上按住拖动），支持按比例自适应多图批量加水印。 |
+| [去除水印](https://tools.hexiangup.com/sites/files/#dewatermark) | 提供两种纯本地模式：「涂抹 / 框选消除」基于快速行进等照度线图像修复算法擦除角落 Logo、日期与贴纸，支持连续多次精修、撤销与按住对比原图；「文档浅色底纹去除」支持点击画面吸管取样水印色与底色，消除白底/浅底文档满屏浅色平铺水印并保护深色正文。 |
 | [图片转 PDF](https://tools.hexiangup.com/sites/files/#images-pdf) | 调整页序后按图片大小或 A4 导出，一图一页。图片使用白底 JPEG。 |
 | [元信息处理](https://tools.hexiangup.com/sites/files/#metadata) | 拖入一个或多个文件自动提取，支持导出原始 JSON、统一设置或清除元信息，多文件打包下载 ZIP。旧的 `#clean` 链接会跳转到这里。 |
 
