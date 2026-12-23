@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; font-src 'self' data: blob:; worker-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
   <title>文件处理 · Shawn</title>
   <link rel="icon" href="../../assets/mark.svg">
-  <link rel="stylesheet" href="./files.css?v=5">
-  <script type="module" src="./files.js?v=5"></script>
+  <link rel="stylesheet" href="./files.css?v=6">
+  <script type="module" src="./files.js?v=6"></script>
 </head>
 <body>
   <header>
@@ -68,6 +68,20 @@
         </button>
         <p id="batchInfo" hidden></p>
         <ol id="list" aria-label="待处理文件"></ol>
+        <div id="pdfPreviewPanel" hidden>
+          <div class="pdf-preview-head">
+            <div>
+              <strong>页面预览与选页</strong>
+              <small id="pdfPageSummary"></small>
+            </div>
+            <div class="pdf-preview-tools">
+              <button type="button" id="selectAllPages" class="plain">全部页面</button>
+              <button type="button" id="invertPages" class="plain">反选</button>
+              <button type="button" id="clearPages" class="plain">清空选页</button>
+            </div>
+          </div>
+          <div id="pdfPages" role="list" aria-label="PDF 页面缩略图预览"></div>
+        </div>
         <div id="cropper" hidden>
           <div id="surface"><img id="source" alt="原图"><div id="box"></div></div>
           <div id="bounds">
@@ -122,6 +136,21 @@
         </div>
       </section>
     </div>
+    <dialog id="pageDialog" aria-labelledby="dialogPageTitle">
+      <div class="dialog-head">
+        <strong id="dialogPageTitle"></strong>
+        <div class="dialog-actions">
+          <button type="button" id="dialogPrev" class="plain">← 上一页</button>
+          <button type="button" id="dialogNext" class="plain">下一页 →</button>
+          <button type="button" id="dialogToggleSelect" class="plain"></button>
+          <button type="button" id="dialogClose" class="plain">关闭</button>
+        </div>
+      </div>
+      <div id="dialogBody">
+        <img id="dialogImage" alt="页面大图预览" hidden>
+        <p id="dialogLoading">正在渲染高清页面预览…</p>
+      </div>
+    </dialog>
   </main>
 </body>
 </html>

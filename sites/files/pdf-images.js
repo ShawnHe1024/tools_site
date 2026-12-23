@@ -73,6 +73,86 @@ export function parsePageSelection(scope, input, totalPages) {
   return [...selected].sort((a, b) => a - b);
 }
 
+export function formatPageSelection(pages) {
+  const sorted = [...new Set(Array.from(pages || [], Number).filter(n => Number.isInteger(n) && n >= 1))]
+    .sort((a, b) => a - b);
+  if (!sorted.length) return '';
+  const ranges = [];
+  let start = sorted[0];
+  let prev = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    const current = sorted[i];
+    if (current === prev + 1) {
+      prev = current;
+    } else {
+      ranges.push(start === prev ? String(start) : `${start}-${prev}`);
+      start = prev = current;
+    }
+  }
+  ranges.push(start === prev ? String(start) : `${start}-${prev}`);
+  return ranges.join(', ');
+}
+
+export function inspectPageSelection(scope, input, totalPages) {
+  if (!Number.isInteger(totalPages) || totalPages < 1) {
+    return { pages: new Set(), valid: false, empty: true, error: '无法识别 PDF 总页数。' };
+  }
+  if (scope !== 'custom') {
+    return {
+      pages: new Set(Array.from({ length: totalPages }, (_, i) => i + 1)),
+      valid: true,
+      empty: false,
+      error: ''
+    };
+  }
+  const raw = String(input ?? '').trim();
+  if (!raw) {
+    return { pages: new Set(), valid: false, empty: true, error: '' };
+  }
+  try {
+    const list = parsePageSelection('custom', raw, totalPages);
+    return { pages: new Set(list), valid: true, empty: false, error: '' };
+  } catch (error) {
+    const partial = new Set();
+    const tokens = raw
+      .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/[，、；;]/g, ',')
+      .replace(/[～~—–－]/g, '-')
+      .replace(/\s*-\s*/g, '-')
+      .split(/[,\s]+/)
+      .filter(Boolean);
+    for (const token of tokens) {
+      const m = /^(\d+)(?:-(\d+))?$/.exec(token);
+      if (!m) continue;
+      const s = Number(m[1]);
+      const e = m[2] !== undefined ? Number(m[2]) : s;
+      if (s >= 1 && e >= s && e <= totalPages) {
+        for (let p = s; p <= e; p++) partial.add(p);
+      }
+    }
+    return { pages: partial, valid: false, empty: false, error: error.message };
+  }
+}
+
+export function countOperatorListImages(opList, OPS) {
+  const seenIds = new Set();
+  let count = 0;
+  for (let i = 0; i < opList.fnArray.length; i++) {
+    const fn = opList.fnArray[i];
+    const args = opList.argsArray[i];
+    if (fn === OPS.paintImageXObject || fn === OPS.paintImageXObjectRepeat) {
+      const objId = args?.[0];
+      if (typeof objId === 'string' && !seenIds.has(objId)) {
+        seenIds.add(objId);
+        count++;
+      }
+    } else if (fn === OPS.paintInlineImageXObject || fn === OPS.paintInlineImageXObjectGroup) {
+      if (args?.[0]) count++;
+    }
+  }
+  return count;
+}
+
 // 将 PDF.js 解码出的 1 位灰度、24 位 RGB 或 32 位 RGBA 原始像素转为标准 RGBA 缓冲区。
 export function pdfImageToRgba(img, whiteBackground = false) {
   const { width, height, data, kind } = img;
@@ -201,6 +281,68 @@ export async function getPdfPageCount(file, signal) {
     cleanupAbort();
     await task.destroy();
   }
+}
+
+export async function openPdfPreview(file, signal) {
+  const { pdf, task, OPS, cleanupAbort } = await openPdfTask(file, signal);
+  cleanupAbort();
+  let destroyed = false;
+
+  return {
+    numPages: pdf.numPages,
+    async renderPage(pageNum, { maxSide = 280, countImages = true, signal: renderSignal } = {}) {
+      if (destroyed) throw new DOMException('Aborted', 'AbortError');
+      renderSignal?.throwIfAborted();
+      const page = await pdf.getPage(pageNum);
+      try {
+        const base = page.getViewport({ scale: 1 });
+        const scale = Math.min(
+          maxSide / Math.max(base.width, base.height, 1),
+          Math.sqrt(MAX_PAGE_PIXELS / Math.max(base.width * base.height, 1)),
+          MAX_CANVAS_SIDE / Math.max(base.width, base.height, 1)
+        );
+        const viewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.ceil(viewport.width));
+        canvas.height = Math.max(1, Math.ceil(viewport.height));
+        const renderTask = page.render({ canvas, viewport });
+        const cancel = () => renderTask.cancel();
+        renderSignal?.addEventListener('abort', cancel, { once: true });
+        try {
+          await renderTask.promise;
+        } finally {
+          renderSignal?.removeEventListener('abort', cancel);
+        }
+        if (destroyed) {
+          canvas.width = canvas.height = 0;
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        renderSignal?.throwIfAborted();
+        let imageCount = null;
+        if (countImages) {
+          const opList = await page.getOperatorList();
+          imageCount = countOperatorListImages(opList, OPS);
+        }
+        let blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.82));
+        if (!blob) blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        canvas.width = canvas.height = 0;
+        if (!blob) throw new Error('页面预览渲染失败。');
+        return {
+          blob,
+          width: Math.round(base.width),
+          height: Math.round(base.height),
+          imageCount
+        };
+      } finally {
+        page.cleanup();
+      }
+    },
+    async destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      await task.destroy();
+    }
+  };
 }
 
 function resolvePdfObject(page, objId, signal) {

@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   parsePageSelection,
+  formatPageSelection,
+  inspectPageSelection,
+  countOperatorListImages,
   pdfImageToRgba,
   formatImageEntryName,
   safeStem,
@@ -97,3 +100,43 @@ test('formatImageEntryName 与 packImagesZip 生成有序文件名及可解压 Z
   assert.deepEqual([...await parsed.file('doc-p1-01.webp').async('uint8array')], [1, 2, 3, 4]);
   assert.deepEqual([...await parsed.file('doc-p2-01.webp').async('uint8array')], [9, 8, 7]);
 });
+
+test('formatPageSelection 与 inspectPageSelection 支持缩略图点选双向联动与输入中途部分高亮', () => {
+  assert.equal(formatPageSelection([]), '');
+  assert.equal(formatPageSelection([3]), '3');
+  assert.equal(formatPageSelection([5, 2, 4, 3, 2, 9, 11, 10]), '2-5, 9-11');
+
+  const all = inspectPageSelection('all', '', 4);
+  assert.equal(all.valid, true);
+  assert.deepEqual([...all.pages], [1, 2, 3, 4]);
+
+  const empty = inspectPageSelection('custom', '  ', 6);
+  assert.equal(empty.valid, false);
+  assert.equal(empty.empty, true);
+  assert.deepEqual([...empty.pages], []);
+
+  const typing = inspectPageSelection('custom', '2, 4-', 6);
+  assert.equal(typing.valid, false);
+  assert.equal(typing.empty, false);
+  assert.deepEqual([...typing.pages], [2]);
+  assert.match(typing.error, /页码格式无效/);
+
+  const valid = inspectPageSelection('custom', '1, 3-5', 6);
+  assert.equal(valid.valid, true);
+  assert.deepEqual([...valid.pages], [1, 3, 4, 5]);
+});
+
+test('countOperatorListImages 正确去重同页重复 XObject 并计入内联位图', () => {
+  const OPS = {
+    paintImageXObject: 85,
+    paintInlineImageXObject: 86,
+    paintInlineImageXObjectGroup: 87,
+    paintImageXObjectRepeat: 88
+  };
+  const opList = {
+    fnArray: [85, 85, 88, 86, 12],
+    argsArray: [['img_1'], ['img_1'], ['g_logo', 1, 1, [0, 0]], [{ width: 10, height: 10 }], [1, 0, 0, 1, 0, 0]]
+  };
+  assert.equal(countOperatorListImages(opList, OPS), 3);
+});
+

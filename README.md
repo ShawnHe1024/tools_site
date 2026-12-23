@@ -37,7 +37,7 @@
 | --- | --- |
 | [Word 转 PDF](https://tools.hexiangup.com/sites/files/#word-pdf) | 导入未加密的 `.docx`，生成预览后点击「打印 / 另存为 PDF」，在浏览器打印窗口选择「另存为 PDF」。不支持旧版 `.doc`。请检查分页、字体、复杂表格和中文复制效果，外部链接不激活。 |
 | [PDF 转 Word](https://tools.hexiangup.com/sites/files/#pdf-word) | 输出 DOCX。「可编辑文字」按行提取文字，图文混排页不保留插图和复杂排版，无文字层的页转为图片。「保留版面」每页保存为整张图。两种方式均不做 OCR。 |
-| [PDF 提取图片](https://tools.hexiangup.com/sites/files/#pdf-images) | 支持提取 PDF 内嵌位图或将页面转为图片。可选全部提取或指定页码（单页、多段范围如 `2`、`1, 3-5, 8`），自定义导出格式（WebP、JPEG 白底、PNG 无损）与输出质量。多图自动打包下载 ZIP，也可在预览网格逐张下载。 |
+| [PDF 提取图片](https://tools.hexiangup.com/sites/files/#pdf-images) | 导入后按需渲染每页缩略图并标注每页内嵌图数量，支持点击缩略图点选/Shift 连选页码、反选或放大查看高清页，并与页码范围（如 `2`、`1, 3-5, 8`）双向联动。支持提取内嵌位图或整页转为图片，自定义导出格式（WebP、JPEG 白底、PNG 无损）与输出质量，多图自动打包 ZIP 也可逐张下载。 |
 | [图片压缩](https://tools.hexiangup.com/sites/files/#image) | 可限制长边并选择 WebP、JPEG 或 PNG。JPEG 透明区域填白，PNG 可用缩小尺寸来减小体积。 |
 | [视频压缩](https://tools.hexiangup.com/sites/files/#video) | 读取浏览器能解码的 MP4、M4V、MOV、WebM、MKV，输出 MP4（H.264 / AAC）。可选 480p、720p、1080p 高度上限。超过 500 MiB 自动启用分块写盘，详见下方说明。字幕等附加轨道可能丢失。 |
 | [PDF 压缩](https://tools.hexiangup.com/sites/files/#pdf) | 优先压缩支持的内嵌 RGB 图片并保留文字。若压缩效果不佳，可用整页图片模式，代价是丢失文字层、链接和表单等交互功能。重新保存可能使数字签名失效，请保留原件。 |

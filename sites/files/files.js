@@ -56,13 +56,24 @@ const tools = {
   }
 };
 
-let active, tool, job;
+let active, tool, job, pdfImagesMod;
 const items = [];
 const controls = ['x', 'y', 'w', 'h'].map($);
 const drop = $('drop');
 const input = $('input');
 const bar = document.querySelector('progress');
 const links = document.querySelectorAll('nav a');
+const pdfPreview = {
+  session: null,
+  observer: null,
+  visible: new Set(),
+  rendered: new Map(),
+  pumping: false,
+  lastClicked: null,
+  dialogPage: 0,
+  dialogUrl: '',
+  dialogAbort: null
+};
 
 function size(n) {
   if (n >= 1024 ** 3) return (n / 1024 ** 3).toFixed(2) + ' GiB';
@@ -94,6 +105,301 @@ function clearResult() {
   message('');
 }
 
+function cleanupDialogPreview() {
+  pdfPreview.dialogAbort?.abort();
+  pdfPreview.dialogAbort = null;
+  if (pdfPreview.dialogUrl) {
+    URL.revokeObjectURL(pdfPreview.dialogUrl);
+    pdfPreview.dialogUrl = '';
+  }
+  $('dialogImage').removeAttribute('src');
+  $('dialogImage').hidden = true;
+  pdfPreview.dialogPage = 0;
+}
+
+function closePageDialog() {
+  if ($('pageDialog').open) $('pageDialog').close();
+  cleanupDialogPreview();
+}
+
+function destroyPdfPreview() {
+  closePageDialog();
+  pdfPreview.observer?.disconnect();
+  pdfPreview.observer = null;
+  pdfPreview.visible.clear();
+  for (const { url } of pdfPreview.rendered.values()) {
+    if (url) URL.revokeObjectURL(url);
+  }
+  pdfPreview.rendered.clear();
+  pdfPreview.lastClicked = null;
+  pdfPreview.session = null;
+  if (items[0]?.preview) {
+    items[0].preview.destroy();
+    items[0].preview = null;
+  }
+  $('pdfPages').replaceChildren();
+  $('pdfPreviewPanel').hidden = true;
+}
+
+function syncPdfPageSelectionUI() {
+  if (active !== 'pdf-images' || !items[0]?.pages || !pdfImagesMod) return;
+  const total = items[0].pages;
+  const scope = $('pageScope').value;
+  const info = pdfImagesMod.inspectPageSelection(scope, $('pageRange').value, total);
+  const summaryEl = $('pdfPageSummary');
+  summaryEl.classList.toggle('error', scope === 'custom' && !info.empty && !info.valid);
+
+  if (scope !== 'custom') {
+    summaryEl.textContent = '共 ' + total + ' 页 · 当前提取全部页面（点击下方缩略图可直接点选页面，Shift+点击可连选范围）';
+  } else if (info.empty) {
+    summaryEl.textContent = '共 ' + total + ' 页 · 请点击下方页面勾选，或在「页码范围」输入如 2 或 1, 3-5';
+  } else if (!info.valid) {
+    summaryEl.textContent = '共 ' + total + ' 页 · ' + info.error;
+  } else {
+    summaryEl.textContent = '共 ' + total + ' 页 · 已选 ' + info.pages.size + ' 页（第 ' +
+      pdfImagesMod.formatPageSelection(info.pages) + ' 页）';
+  }
+
+  $('selectAllPages').classList.toggle('active-pill', scope !== 'custom');
+  $('clearPages').disabled = scope === 'custom' && info.empty;
+
+  for (const card of $('pdfPages').children) {
+    const p = Number(card.dataset.page);
+    const selected = info.pages.has(p);
+    card.classList.toggle('is-all', scope !== 'custom');
+    card.classList.toggle('is-selected', scope === 'custom' && selected);
+    card.classList.toggle('is-unselected', scope === 'custom' && !selected);
+    card.setAttribute('aria-pressed', String(selected));
+    const badge = card.querySelector('.pdf-page-check');
+    if (badge) badge.textContent = scope !== 'custom' ? '全部' : selected ? '✓ 已选' : '点选';
+  }
+
+  if (pdfPreview.dialogPage) {
+    const p = pdfPreview.dialogPage;
+    const selected = info.pages.has(p);
+    const btn = $('dialogToggleSelect');
+    btn.classList.toggle('is-selected', scope === 'custom' && selected);
+    btn.textContent = scope !== 'custom'
+      ? '仅选此页'
+      : selected ? '✓ 已选此页' : '+ 选择此页';
+  }
+}
+
+function togglePdfPage(pageNum, shiftKey = false) {
+  if (!items[0]?.pages || !pdfImagesMod) return;
+  const total = items[0].pages;
+  if ($('pageScope').value !== 'custom') {
+    $('pageScope').value = 'custom';
+    const next = new Set();
+    if (shiftKey && pdfPreview.lastClicked) {
+      const a = Math.min(pdfPreview.lastClicked, pageNum);
+      const b = Math.max(pdfPreview.lastClicked, pageNum);
+      for (let p = a; p <= b; p++) next.add(p);
+    } else {
+      next.add(pageNum);
+    }
+    pdfPreview.lastClicked = pageNum;
+    $('pageRange').value = pdfImagesMod.formatPageSelection(next);
+  } else {
+    const current = pdfImagesMod.inspectPageSelection('custom', $('pageRange').value, total).pages;
+    if (shiftKey && pdfPreview.lastClicked) {
+      const a = Math.min(pdfPreview.lastClicked, pageNum);
+      const b = Math.max(pdfPreview.lastClicked, pageNum);
+      for (let p = a; p <= b; p++) current.add(p);
+    } else if (current.has(pageNum)) {
+      current.delete(pageNum);
+    } else {
+      current.add(pageNum);
+    }
+    pdfPreview.lastClicked = pageNum;
+    $('pageRange').value = pdfImagesMod.formatPageSelection(current);
+  }
+  clearResult();
+  updateSettings();
+}
+
+async function pumpPdfPreview() {
+  if (pdfPreview.pumping || job || active !== 'pdf-images') return;
+  const session = pdfPreview.session;
+  if (!session) return;
+  pdfPreview.pumping = true;
+  try {
+    while (!job && active === 'pdf-images' && pdfPreview.session === session) {
+      let target = 0;
+      for (const p of pdfPreview.visible) {
+        if (!pdfPreview.rendered.has(p)) {
+          if (!target || p < target) target = p;
+        }
+      }
+      if (!target) break;
+      const card = $('pdfPages').querySelector(`[data-page="${target}"]`);
+      if (!card) {
+        pdfPreview.visible.delete(target);
+        continue;
+      }
+      const res = await session.renderPage(target, { maxSide: 280, countImages: true });
+      if (pdfPreview.session !== session) break;
+      const url = URL.createObjectURL(res.blob);
+      pdfPreview.rendered.set(target, { url, imageCount: res.imageCount });
+
+      const thumb = card.querySelector('.pdf-page-thumb');
+      const loading = thumb.querySelector('.pdf-page-loading');
+      if (loading) loading.remove();
+      const img = new Image();
+      img.alt = '第 ' + target + ' 页缩略图';
+      img.src = url;
+      thumb.append(img);
+
+      const countEl = card.querySelector('.pdf-page-count');
+      if (countEl && res.imageCount !== null) {
+        countEl.textContent = res.imageCount ? res.imageCount + ' 张图' : '无内嵌图';
+        countEl.classList.toggle('has-img', res.imageCount > 0);
+      }
+    }
+  } catch (error) {
+    if (error?.name !== 'AbortError') console.warn(error);
+  } finally {
+    pdfPreview.pumping = false;
+  }
+}
+
+async function openPageDialog(pageNum) {
+  const session = pdfPreview.session;
+  const total = items[0]?.pages || 0;
+  if (!session || pageNum < 1 || pageNum > total) return;
+
+  pdfPreview.dialogAbort?.abort();
+  const controller = pdfPreview.dialogAbort = new AbortController();
+  pdfPreview.dialogPage = pageNum;
+
+  const cached = pdfPreview.rendered.get(pageNum);
+  const countNote = cached?.imageCount != null
+    ? (cached.imageCount ? ' · 含 ' + cached.imageCount + ' 张内嵌图' : ' · 无内嵌位图')
+    : '';
+  $('dialogPageTitle').textContent = '第 ' + pageNum + ' / ' + total + ' 页' + countNote;
+  $('dialogPrev').disabled = pageNum <= 1;
+  $('dialogNext').disabled = pageNum >= total;
+
+  $('dialogImage').hidden = true;
+  $('dialogLoading').hidden = false;
+  $('dialogLoading').textContent = '正在渲染高清页面预览…';
+  if (!$('pageDialog').open) $('pageDialog').showModal();
+  syncPdfPageSelectionUI();
+
+  try {
+    const res = await session.renderPage(pageNum, {
+      maxSide: 1280,
+      countImages: cached?.imageCount == null,
+      signal: controller.signal
+    });
+    if (controller !== pdfPreview.dialogAbort) return;
+    if (pdfPreview.dialogUrl) URL.revokeObjectURL(pdfPreview.dialogUrl);
+    const url = pdfPreview.dialogUrl = URL.createObjectURL(res.blob);
+    if (res.imageCount !== null) {
+      $('dialogPageTitle').textContent = '第 ' + pageNum + ' / ' + total + ' 页' +
+        (res.imageCount ? ' · 含 ' + res.imageCount + ' 张内嵌图' : ' · 无内嵌位图');
+    }
+    $('dialogImage').src = url;
+    $('dialogImage').alt = '第 ' + pageNum + ' 页高清预览';
+    $('dialogImage').hidden = false;
+    $('dialogLoading').hidden = true;
+  } catch (error) {
+    if (controller !== pdfPreview.dialogAbort || error?.name === 'AbortError') return;
+    $('dialogLoading').textContent = '页面预览加载失败：' + error.message;
+  }
+}
+
+function buildPdfPreview() {
+  const item = items[0];
+  if (active !== 'pdf-images' || !item?.preview) {
+    $('pdfPreviewPanel').hidden = true;
+    return;
+  }
+  if (pdfPreview.session === item.preview && $('pdfPages').childElementCount === item.pages) {
+    $('pdfPreviewPanel').hidden = false;
+    syncPdfPageSelectionUI();
+    return;
+  }
+
+  pdfPreview.observer?.disconnect();
+  pdfPreview.visible.clear();
+  for (const { url } of pdfPreview.rendered.values()) {
+    if (url) URL.revokeObjectURL(url);
+  }
+  pdfPreview.rendered.clear();
+  pdfPreview.lastClicked = null;
+  pdfPreview.session = item.preview;
+
+  const container = $('pdfPages');
+  container.replaceChildren();
+  $('pdfPreviewPanel').hidden = false;
+
+  pdfPreview.observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const p = Number(entry.target.dataset.page);
+      if (entry.isIntersecting) pdfPreview.visible.add(p);
+      else pdfPreview.visible.delete(p);
+    }
+    pumpPdfPreview();
+  }, { root: container, rootMargin: '220px 0px' });
+
+  const fragment = document.createDocumentFragment();
+  for (let p = 1; p <= item.pages; p++) {
+    const card = document.createElement('div');
+    card.className = 'pdf-page-card is-all';
+    card.setAttribute('role', 'listitem');
+    card.tabIndex = 0;
+    card.dataset.page = String(p);
+
+    const thumb = document.createElement('div');
+    thumb.className = 'pdf-page-thumb';
+
+    const check = document.createElement('span');
+    check.className = 'pdf-page-check';
+    check.textContent = '全部';
+
+    const zoom = document.createElement('button');
+    zoom.type = 'button';
+    zoom.className = 'pdf-page-zoom';
+    zoom.textContent = '放大';
+    zoom.title = '放大查看第 ' + p + ' 页';
+    zoom.setAttribute('aria-label', '放大查看第 ' + p + ' 页');
+    zoom.onclick = e => {
+      e.stopPropagation();
+      openPageDialog(p);
+    };
+
+    const loading = document.createElement('span');
+    loading.className = 'pdf-page-loading';
+    loading.textContent = '预览加载中…';
+
+    thumb.append(check, zoom, loading);
+
+    const foot = document.createElement('div');
+    foot.className = 'pdf-page-foot';
+    const label = document.createElement('strong');
+    label.textContent = '第 ' + p + ' 页';
+    const count = document.createElement('span');
+    count.className = 'pdf-page-count';
+    count.textContent = '…';
+    foot.append(label, count);
+
+    card.append(thumb, foot);
+    card.onclick = e => togglePdfPage(p, e.shiftKey);
+    card.onkeydown = e => {
+      if (e.target !== card) return;
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        togglePdfPage(p, e.shiftKey);
+      }
+    };
+    fragment.append(card);
+    pdfPreview.observer.observe(card);
+  }
+  container.append(fragment);
+  syncPdfPageSelectionUI();
+}
+
 function updateSettings() {
   const png = $('format').value === 'image/png';
   for (const row of $('options').querySelectorAll('label')) {
@@ -120,6 +426,7 @@ function updateSettings() {
     const formatNote = png ? 'PNG 无损导出并保留透明通道。'
       : $('format').value === 'image/jpeg' ? 'JPEG 透明区域自动填充白色。' : 'WebP 兼顾较小体积与透明通道。';
     hint = modeNote + formatNote + '多张图片自动打包为 ZIP，也可在下方逐张预览下载。';
+    syncPdfPageSelectionUI();
   }
   $('hint').textContent = hint;
 }
@@ -128,10 +435,11 @@ function setBusy(busy) {
   drop.disabled = $('options').disabled = $('fields').disabled = $('strip').disabled = busy;
   $('run').disabled = busy || items.length < (active === 'join' ? 2 : 1);
   $('append').disabled = $('clear').disabled = busy;
-  $('list').inert = $('cropper').inert = busy;
+  $('list').inert = $('cropper').inert = $('pdfPreviewPanel').inert = busy;
   $('cancel').disabled = false;
   $('cancel').hidden = bar.hidden = !busy;
   bar.removeAttribute('value');
+  if (!busy && active === 'pdf-images') pumpPdfPreview();
 }
 
 function showFiles() {
@@ -208,6 +516,7 @@ function showFiles() {
     $('source').src = items[0].url;
     fullCrop();
   }
+  buildPdfPreview();
   if (active === 'pdf-images') updateSettings();
   setBusy(false);
 }
@@ -215,6 +524,7 @@ function showFiles() {
 function clearFiles() {
   job?.abort();
   job = null;
+  destroyPdfPreview();
   $('source').removeAttribute('src');
   if (items[0]?.url?.startsWith('blob:')) URL.revokeObjectURL(items[0].url);
   items.length = 0;
@@ -294,9 +604,10 @@ async function addFiles(files, append = false) {
         controller.signal.throwIfAborted();
       }
       if (active === 'pdf-images') {
-        const { getPdfPageCount } = await import('./pdf-images.js?v=5');
+        pdfImagesMod = await import('./pdf-images.js?v=6');
         controller.signal.throwIfAborted();
-        item.pages = await getPdfPageCount(file, controller.signal);
+        item.preview = await pdfImagesMod.openPdfPreview(file, controller.signal);
+        item.pages = item.preview.numPages;
         controller.signal.throwIfAborted();
       }
       if (tool.types === photo) {
@@ -323,12 +634,14 @@ async function addFiles(files, append = false) {
       next.push(item);
     }
     if (!tool.multi) {
+      destroyPdfPreview();
       if (items[0]?.url?.startsWith('blob:')) URL.revokeObjectURL(items[0].url);
       items.length = 0;
     }
     items.push(...next);
     showFiles();
   } catch (error) {
+    for (const item of next) item.preview?.destroy();
     if (controller === job) message(controller.signal.aborted ? '已取消' : '文件读取失败。' + error.message, !controller.signal.aborted);
   } finally {
     if (controller === job) {
@@ -576,7 +889,7 @@ async function run(strip = false) {
       $('print').onclick = () => frame.contentWindow.print();
       $('print').hidden = false;
     } else if (active === 'pdf-images') {
-      const { extractPdfImages } = await import('./pdf-images.js?v=5');
+      const { extractPdfImages } = pdfImagesMod || await import('./pdf-images.js?v=6');
       signal.throwIfAborted();
       const extraction = await extractPdfImages(file, {
         ...options,
@@ -641,6 +954,53 @@ $('pageRange').onkeydown = e => {
   if (e.key === 'Enter' && !$('run').disabled) {
     e.preventDefault();
     run();
+  }
+};
+$('selectAllPages').onclick = () => {
+  $('pageScope').value = 'all';
+  $('pageRange').value = '';
+  pdfPreview.lastClicked = null;
+  clearResult();
+  updateSettings();
+};
+$('clearPages').onclick = () => {
+  $('pageScope').value = 'custom';
+  $('pageRange').value = '';
+  pdfPreview.lastClicked = null;
+  clearResult();
+  updateSettings();
+};
+$('invertPages').onclick = () => {
+  if (!items[0]?.pages || !pdfImagesMod) return;
+  const total = items[0].pages;
+  const current = pdfImagesMod.inspectPageSelection($('pageScope').value, $('pageRange').value, total).pages;
+  const inverted = [];
+  for (let p = 1; p <= total; p++) {
+    if (!current.has(p)) inverted.push(p);
+  }
+  $('pageScope').value = 'custom';
+  $('pageRange').value = pdfImagesMod.formatPageSelection(inverted);
+  pdfPreview.lastClicked = null;
+  clearResult();
+  updateSettings();
+};
+$('dialogPrev').onclick = () => openPageDialog(pdfPreview.dialogPage - 1);
+$('dialogNext').onclick = () => openPageDialog(pdfPreview.dialogPage + 1);
+$('dialogToggleSelect').onclick = () => {
+  if (pdfPreview.dialogPage) togglePdfPage(pdfPreview.dialogPage);
+};
+$('dialogClose').onclick = closePageDialog;
+$('pageDialog').onclose = cleanupDialogPreview;
+$('pageDialog').onclick = e => {
+  if (e.target === $('pageDialog')) closePageDialog();
+};
+$('pageDialog').onkeydown = e => {
+  if (e.key === 'ArrowLeft' && !$('dialogPrev').disabled) {
+    e.preventDefault();
+    openPageDialog(pdfPreview.dialogPage - 1);
+  } else if (e.key === 'ArrowRight' && !$('dialogNext').disabled) {
+    e.preventDefault();
+    openPageDialog(pdfPreview.dialogPage + 1);
   }
 };
 $('bounds').oninput = drawCrop;
