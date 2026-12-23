@@ -12,8 +12,8 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { max-width: 1280px; margin: auto; padding: 0 clamp(16px, 4vw, 52px) 48px; }
-body.md-is-fullscreen { overflow: hidden; }
+body { max-width: 1400px; margin: auto; padding: 0 clamp(16px, 3.5vw, 48px) 48px; }
+body.tool-is-fullscreen { overflow: hidden; }
 a { color: inherit; text-decoration: none; }
 :where(header, .title, nav, .toolbar, .commands, .side-toolbar, .search-bar, .hint, .generator) svg {
   width: 1.2em;
@@ -145,8 +145,8 @@ form input { flex: 1; min-width: 110px; cursor: text; font-weight: 400; }
 textarea {
   display: block;
   width: 100%;
-  min-height: 230px;
-  height: clamp(270px, 42vh, 600px);
+  min-height: 260px;
+  height: clamp(320px, 48vh, 660px);
   padding: var(--pad);
   border: 0;
   resize: vertical;
@@ -325,7 +325,8 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
 }
 
 /* Markdown 预览工作区（显式约束网格行高 minmax(0, 1fr)，确保目录、编辑器、预览区各自独立顺畅滚动） */
-#markdown.is-fullscreen {
+#markdown.is-fullscreen,
+#diff.is-fullscreen {
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -337,6 +338,9 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   height: 100vh;
   height: 100dvh;
   box-shadow: none;
+}
+#diff.is-fullscreen {
+  overflow-y: auto;
 }
 #markdown.is-fullscreen .md-workspace {
   flex: 1;
@@ -824,18 +828,21 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
   white-space: nowrap;
 }
 .diff-side .search-bar { padding: 8px 12px; }
-.diff-side .pad { flex: 1; display: flex; flex-direction: column; }
+.diff-side .pad { flex: 1 0 auto; display: flex; flex-direction: column; }
 .diff-side textarea {
-  flex: 1;
-  height: clamp(200px, 30vh, 360px);
-  min-height: 170px;
-  padding: 14px;
-  font-size: 13.5px;
+  flex: 1 0 auto;
+  height: clamp(340px, 48vh, 580px);
+  min-height: 260px;
+  padding: 16px 18px;
+  font-size: 14px;
 }
-.diff-side .hint strong { font-size: 15px; }
+#diff.is-fullscreen .diff-side textarea {
+  height: clamp(400px, 56vh, 720px);
+}
+.diff-side .hint strong { font-size: 16px; }
 .side-large-badge {
-  flex: 1;
-  min-height: 170px;
+  flex: 1 0 auto;
+  min-height: 300px;
   display: grid;
   align-content: center;
   justify-items: center;
@@ -946,7 +953,7 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
 .diff-path-vals ins { text-decoration: none; color: #195f3c; background: #e6f6eb; padding: 0 3px; border-radius: 3px; }
 
 .diff-table-wrap {
-  max-height: 62vh;
+  max-height: 74vh;
   overflow: auto;
   background: white;
 }
@@ -1029,7 +1036,7 @@ textarea:is(:focus, :not(:placeholder-shown)) + .hint { display: none; }
 .diff-rendered-wrap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  max-height: 66vh;
+  max-height: 74vh;
   overflow: auto;
 }
 .diff-md-pane { padding: 0 20px 20px; min-width: 0; }

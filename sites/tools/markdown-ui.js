@@ -1,7 +1,7 @@
 // Markdown 预览工具控制器：支持粘贴、拖入文件、分栏/编辑/预览切换、目录大纲、
 // 基于行号锚点的双向同步滚动、HTML/KaTeX 公式/按需 Mermaid 图表渲染、外链图片隐私开关、全屏与打印/导出 HTML。
-import { openLarge } from './large.js?v=5';
-import { hydrateMermaid, parseMarkdown, renderMarkdown, warmMermaid } from './markdown-core.js?v=5';
+import { openLarge } from './large.js?v=6';
+import { hydrateMermaid, parseMarkdown, renderMarkdown, warmMermaid } from './markdown-core.js?v=6';
 import { countTextStats } from './search-core.js?v=4';
 import { attachEditorSearch } from './search-ui.js?v=4';
 
@@ -72,7 +72,7 @@ export function initMarkdownPanel({ panel, copyText, report, sendToDiff }) {
 
   function setFullscreen(active) {
     panel.classList.toggle('is-fullscreen', active);
-    document.body.classList.toggle('md-is-fullscreen', active);
+    document.body.classList.toggle('tool-is-fullscreen', active);
     fullscreenBtn.setAttribute('aria-pressed', String(active));
     fullscreenBtn.textContent = active ? '退出全屏' : '全屏';
   }

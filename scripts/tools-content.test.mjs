@@ -192,6 +192,30 @@ test('Markdown 渲染支持 GFM、HTML 标签、LaTeX 公式、Mermaid 卡片、
   assert.ok(diffMarked.html.includes('class="md-code-block md-diff-add"'));
 });
 
+test('Markdown 支持 OCR / 文档提取常见的带空格 $ \\underline{...} $ 行内公式与 HTML 表格内公式', () => {
+  const ocrDoc = [
+    '投标人： $ \\underline{\\text{北京京科盛华科技有限公司}} $ （盖单位章）',
+    '',
+    '法定代表人(单位负责人)或委托代理人： $ \\underline{\\text{王杨}} $(签字)',
+    '',
+    '$ \\underline{2026} $年 $ \\underline{5} $月 $ \\underline{30} $日',
+    '',
+    '投标报价：$100,000 元，折扣后 $ 95\\% $。',
+    '',
+    '<table><tr><td>工期</td><td>$ \\underline{180} $ 日历天</td></tr></table>'
+  ].join('\n');
+
+  const { html } = renderMarkdown(ocrDoc);
+  // 所有 7 处 $ \underline{...} $ / $ 95\% $ 均应由 KaTeX 渲染，不应残留裸 `$ \underline`
+  assert.ok(!html.includes('$ \\underline'));
+  assert.ok(!html.includes('$ 95'));
+  assert.equal((html.match(/class="katex"/g) || []).length, 7);
+  assert.ok(html.includes('北京京科盛华科技有限公司'));
+  assert.ok(html.includes('王杨'));
+  // 货币 $100,000 元 保持原样不被误吞
+  assert.ok(html.includes('$100,000 元'));
+});
+
 test('Markdown 严格拦截 XSS 注入并支持外链图片隐私开关', () => {
   const evil = [
     '<script>alert(1)</script>',

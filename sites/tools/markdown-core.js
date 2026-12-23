@@ -192,6 +192,24 @@ function extractFrontmatter(lines) {
   };
 }
 
+function isLikelyCurrencySpan(rawInner) {
+  const trimmed = rawInner.trim();
+  if (!trimmed) return true;
+  // 含有 LaTeX 命令、花括号、上下标或等号时必定是数学公式
+  if (/\\[A-Za-z%_{}]|[{}^_=]/.test(trimmed)) return false;
+  // 形如 "$100 and "、"$100 或 "、"$100，投标人：" 的货币金额加正文文字
+  if (/^\d[\d,.]*(?:\s+[A-Za-z\u4e00-\u9fff]|[\u4e00-\u9fff，。；：、！？])/.test(trimmed)) {
+    return true;
+  }
+  // 两端带空格但内容只是多词纯英文句子且无任何数学运算符（如 "$ foo bar baz $"）
+  const hasEdgeSpace = rawInner[0] === ' ' || rawInner[0] === '\t' ||
+    rawInner[rawInner.length - 1] === ' ' || rawInner[rawInner.length - 1] === '\t';
+  if (hasEdgeSpace && /^[A-Za-z]+(?:\s+[A-Za-z]+){2,}$/.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * 在非代码块行中，将表格行里数学公式内部的未转义竖线 `|` 替换为 `\vert `，防止拆碎 GFM 表格单元格。
  */
@@ -205,11 +223,10 @@ function protectPipesInTableMath(lines) {
       return line;
     }
     if (inFence || !line.includes('|') || (!line.includes('$') && !line.includes('\\('))) return line;
-    // 保护 $...$ 与 \(...\) 中的裸 |
     return line
       .replace(/\\\((.+?)\\\)/g, (m, inner) => '\\(' + inner.replace(/(?<!\\)\|/g, '\\vert ') + '\\)')
-      .replace(/(?<!\\|\$)\$(?!\$|\s)((?:\\.|[^$\\])+?)(?<!\s|\$)\$(?!\$|\d)/g, (m, inner) =>
-        '$' + inner.replace(/(?<!\\)\|/g, '\\vert ') + '$'
+      .replace(/(?<!\\|\$)\$(?!\$)((?:\\.|[^$\\])+?)(?<!\\|\$)\$(?!\$|\d)/g, (m, inner) =>
+        isLikelyCurrencySpan(inner) ? m : '$' + inner.replace(/(?<!\\)\|/g, '\\vert ') + '$'
       );
   });
 }
@@ -349,9 +366,9 @@ function mathAndMarkInlinePlugin(md) {
       return false;
     }
 
-    // 3) 单美元符 $...$（遵循 Pandoc / GitHub 规则，避免误伤 $100 and $200 或 $10-$20）
+    // 3) 单美元符 $...$（兼容 OCR/LaTeX 常见的带空格 `$ \underline{...} $`，同时过滤 `$100 and $200` / `$10-$20` 货币）
     const nextCh = src[pos + 1];
-    if (!nextCh || nextCh === ' ' || nextCh === '\t' || nextCh === '\n' || nextCh === '$') {
+    if (!nextCh || nextCh === '\n' || nextCh === '$') {
       return false;
     }
 
@@ -363,19 +380,21 @@ function mathAndMarkInlinePlugin(md) {
       }
       if (src[i] === '`') return false; // 不跨越行内代码反引号
       if (src[i] === '$') {
-        const prevCh = src[i - 1];
+        const rawInner = src.slice(pos + 1, i);
+        const trimmed = rawInner.trim();
         const afterCh = i + 1 < max ? src[i + 1] : '';
+        // 含换行时仅允许明确包含 LaTeX 命令/花括号的跨行行内公式
+        const newlineOk = !rawInner.includes('\n') || (/\\[A-Za-z]|[{}^_]/.test(trimmed) && !rawInner.includes('\n\n'));
         if (
-          prevCh !== ' ' &&
-          prevCh !== '\t' &&
-          prevCh !== '\n' &&
+          trimmed &&
+          newlineOk &&
           afterCh !== '$' &&
-          !(afterCh >= '0' && afterCh <= '9')
+          !(afterCh >= '0' && afterCh <= '9') &&
+          !isLikelyCurrencySpan(rawInner)
         ) {
-          const content = src.slice(pos + 1, i);
           if (!silent) {
             const token = state.push('math_inline', 'span', 0);
-            token.content = content;
+            token.content = trimmed;
           }
           state.pos = i + 1;
           return true;
@@ -641,7 +660,40 @@ mdEngine.renderer.rules.code_block = (tokens, idx, opts, env) => {
   return makeSlot(env, buildCodeCardHtml(tok.content, '', tok, env));
 };
 
-// 支持 <details><summary>...</summary>内部无空行直接写 Markdown</details> 以及 <pre class="mermaid">
+function replaceMathInHtmlTextSegment(text, env) {
+  if (!text || (!text.includes('$') && !text.includes('\\(') && !text.includes('\\['))) return text;
+  let out = text;
+  // 块级 $$...$$ 与 \[...\]
+  out = out.replace(/(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$/g, (m, tex) =>
+    tex.trim() ? makeSlot(env, '<span class="md-math-inline-block">' + renderKatexSafe(tex, true) + '</span>') : m
+  );
+  out = out.replace(/\\\[([\s\S]+?)\\\]/g, (m, tex) =>
+    tex.trim() ? makeSlot(env, '<span class="md-math-inline-block">' + renderKatexSafe(tex, true) + '</span>') : m
+  );
+  // 行内 \(...\)
+  out = out.replace(/\\\(([\s\S]+?)\\\)/g, (m, tex) =>
+    tex.trim() ? makeSlot(env, renderKatexSafe(tex, false)) : m
+  );
+  // 行内 $...$（含带空格的 `$ \underline{...} $`）
+  out = out.replace(/(?<!\\|\$)\$(?!\$)((?:\\.|[^$\\\n])+?)(?<!\\|\$)\$(?!\$|\d)/g, (m, inner) => {
+    if (isLikelyCurrencySpan(inner)) return m;
+    return makeSlot(env, renderKatexSafe(inner, false));
+  });
+  return out;
+}
+
+function renderMathInsideRawHtml(rawHtml, env) {
+  if (!rawHtml.includes('$') && !rawHtml.includes('\\(') && !rawHtml.includes('\\[')) return rawHtml;
+  // 跳过 HTML 注释、<code/pre/script/style> 块及所有 HTML 标签属性，仅在纯文本节点中解析公式
+  const tokenRe = /(<!--[\s\S]*?-->|<(?:code|pre|script|style)\b[^>]*>[\s\S]*?<\/(?:code|pre|script|style)>|<[^>]+>)/gi;
+  const parts = rawHtml.split(tokenRe);
+  for (let i = 0; i < parts.length; i += 2) {
+    parts[i] = replaceMathInHtmlTextSegment(parts[i], env);
+  }
+  return parts.join('');
+}
+
+// 支持 <details><summary>...</summary>内部无空行直接写 Markdown</details>、<pre class="mermaid"> 以及 HTML 表格/块内的数学公式
 mdEngine.renderer.rules.html_block = (tokens, idx, opts, env) => {
   const tok = tokens[idx];
   const raw = tok.content;
@@ -662,9 +714,9 @@ mdEngine.renderer.rules.html_block = (tokens, idx, opts, env) => {
     };
     const innerRendered = mdEngine.render(detailsMatch[2], subEnv);
     if (subEnv.hasMermaid) env.hasMermaid = true;
-    return detailsMatch[1] + '\n' + innerRendered + '\n' + detailsMatch[3];
+    return replaceMathInHtmlTextSegment(detailsMatch[1], env) + '\n' + innerRendered + '\n' + detailsMatch[3];
   }
-  return raw;
+  return renderMathInsideRawHtml(raw, env);
 };
 
 // 为表格外包裹横向滚动容器，支持宽表格不撑破页面

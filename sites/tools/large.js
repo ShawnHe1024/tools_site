@@ -1,4 +1,4 @@
-import { hydrateMermaid, renderMarkdown } from './markdown-core.js?v=5';
+import { hydrateMermaid, renderMarkdown } from './markdown-core.js?v=6';
 import { escapeRegex } from './search-core.js?v=4';
 
 function appendHighlighted(container, rawText, query) {

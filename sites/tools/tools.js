@@ -1,6 +1,6 @@
-import { initDiffPanel } from './diff-ui.js?v=5';
-import { openLarge } from './large.js?v=5';
-import { initMarkdownPanel } from './markdown-ui.js?v=5';
+import { initDiffPanel } from './diff-ui.js?v=6';
+import { openLarge } from './large.js?v=6';
+import { initMarkdownPanel } from './markdown-ui.js?v=6';
 import { countTextStats } from './search-core.js?v=4';
 import { attachEditorSearch } from './search-ui.js?v=4';
 
@@ -15,10 +15,12 @@ const password = document.querySelector('#password');
 const panels = [text, json, markdown, diff, password];
 const format = json.querySelector('select');
 let markdownController = null;
+let diffController = null;
 
 function showTool() {
   const active = panels.find(panel => '#' + panel.id === location.hash) || text;
   if (active !== markdown && markdownController) markdownController.exitFullscreen();
+  if (active !== diff && diffController) diffController.exitFullscreen();
   if (active === markdown && markdownController) markdownController.onActivate();
   for (const panel of panels) panel.hidden = panel !== active;
   for (const link of document.querySelectorAll('nav a')) {
@@ -46,7 +48,7 @@ async function copy(panel, content) {
   }
 }
 
-const diffController = initDiffPanel({ panel: diff, copyText: copy, report });
+diffController = initDiffPanel({ panel: diff, copyText: copy, report });
 
 function sendToDiff(payload) {
   location.hash = '#diff';

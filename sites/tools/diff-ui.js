@@ -1,7 +1,7 @@
 // 多格式内容对比控制器：支持文本、JSON、JSONL、Markdown 一致性检测、可选差异高亮、
 // 双侧搜索、大文件流式比对、分页差异表与 Markdown 渲染态对比。
 import { compareContents, diffInlineTokens } from './diff-core.js?v=4';
-import { hydrateMermaid, renderMarkdown } from './markdown-core.js?v=5';
+import { hydrateMermaid, renderMarkdown } from './markdown-core.js?v=6';
 import { countTextStats } from './search-core.js?v=4';
 import { attachEditorSearch } from './search-ui.js?v=4';
 
@@ -30,7 +30,7 @@ const FORMAT_MODES = {
 };
 
 function formatBytes(size) {
-  if (size >= 2 ** 30) return (size / 2 ** 30).toFixed(2) + ' GiB';
+  if (size >= 2 ** 30) return (fileSize => fileSize)((size / 2 ** 30).toFixed(2) + ' GiB');
   if (size >= 2 ** 20) return (size / 2 ** 20).toFixed(1) + ' MiB';
   if (size >= 1024) return (size / 1024).toFixed(1) + ' KiB';
   return size + ' B';
@@ -61,6 +61,7 @@ export function initDiffPanel({ panel, copyText, report }) {
   const swapBtn = find('.diff-swap');
   const clearAllBtn = find('.diff-clear-all');
   const collapseInputsBtn = find('.diff-toggle-inputs');
+  const fullscreenBtn = find('.diff-fullscreen');
   const inputsGrid = find('.diff-inputs');
   const forceLargeBox = find('.diff-force-large');
 
@@ -887,9 +888,33 @@ export function initDiffPanel({ panel, copyText, report }) {
     if (anchor) event.preventDefault();
   });
 
+  function setFullscreen(active) {
+    if (!fullscreenBtn) return;
+    panel.classList.toggle('is-fullscreen', active);
+    document.body.classList.toggle('tool-is-fullscreen', active);
+    fullscreenBtn.setAttribute('aria-pressed', String(active));
+    fullscreenBtn.textContent = active ? '退出全屏' : '全屏';
+  }
+
+  if (fullscreenBtn) {
+    fullscreenBtn.onclick = () => setFullscreen(!panel.classList.contains('is-fullscreen'));
+    document.addEventListener('keydown', event => {
+      if (
+        event.key === 'Escape' &&
+        panel.classList.contains('is-fullscreen') &&
+        !sides.left.searchCtrl.isOpen() &&
+        !sides.right.searchCtrl.isOpen()
+      ) {
+        event.preventDefault();
+        setFullscreen(false);
+      }
+    });
+  }
+
   syncFormatControls();
 
   return {
+    exitFullscreen: () => setFullscreen(false),
     loadFromTool({ format, content, filename = '' }) {
       formatSelect.value = format || 'text';
       syncFormatControls();
